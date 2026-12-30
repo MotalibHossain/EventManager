@@ -6,10 +6,13 @@ import { loadCardFonts } from '@/cards/fonts';
 import { applyEdit, layoutSide } from '@/cards/layout';
 import type { CardData, Design, Side } from '@/cards/types';
 import { cardData } from '@/lib/card-data';
+import { joins } from '@/lib/joining';
 import type { EventBundle, EventData, MoneyItem, Person } from '@/lib/types';
 import { useApp } from './app';
 
 type Event = EventBundle & {
+  /** Those of `people` who take part in this event. Cards, invitations and money are only about them. */
+  joining: Person[];
   /** The design in use for this event. */
   design: Design;
   designFor: (p: Person) => Design;
@@ -102,7 +105,7 @@ export function EventProvider({ initial, children }: { initial: EventBundle; chi
   const value = useMemo<Event>(() => {
     const data = event.data, design = designs.find(d => d.id === event.designId) ?? designs[0];
     return {
-      ...bundle, design, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign,
+      ...bundle, joining: bundle.people.filter(joins), design, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign,
       designFor: p => { const d = (p.card?.design && designs.find(x => x.id === p.card!.design)) || design; return applyEdit(d, p.card?.parts?.[d.id]); },
       dataFor: p => cardData(p, data, settings, settings.publicUrl || origin),
       sizeFor: d => { const { w, h, r } = data.size, [short, long] = [Math.min(w, h), Math.max(w, h)]; return d.w > d.h ? { w: long, h: short, r, top: data.top } : { w: short, h: long, r, top: data.top }; },

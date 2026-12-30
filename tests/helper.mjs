@@ -14,6 +14,9 @@ export const ADMIN = { email: 'owner@example.com', word: 'three quiet lamps' };
 const quiet = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', FORCE_COLOR: '0' };
 const freePort = () => new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
 
+/** Windows lets go of the files of a stopped program a little later, so this waits for it. What is left after that is only a temporary folder. */
+async function sweep(home) { for (let i = 0; i < 40; i++) { try { return rmSync(home, { recursive: true, force: true }); } catch { await new Promise(r => setTimeout(r, 250)); } } console.warn(`Could not remove ${home}`); }
+
 export async function website(more = {}) {
   if (!existsSync(join(root, 'out/index.html'))) throw new Error('Run "npm run build" first.');
   const home = mkdtempSync(join(tmpdir(), 'eventmanager-test-')), port = await freePort(), url = `http://127.0.0.1:${port}`;
@@ -36,7 +39,7 @@ export async function website(more = {}) {
     url, sql, visitor: () => new Visitor(url), log: () => log,
     /** What Cloudflare starts every night. */
     night: async () => { const r = await fetch(`${url}/cdn-cgi/handler/scheduled?cron=17+20+*+*+*`); assert.ok(r.ok); },
-    stop: async () => { if (!over) { const gone = new Promise(r => run.once('exit', r)); try { process.kill(process.platform === 'win32' ? run.pid : -run.pid, 'SIGTERM'); } catch { run.kill(); } await Promise.race([gone, new Promise(r => setTimeout(r, 4000))]); } rmSync(home, { recursive: true, force: true, maxRetries: 5 }); },
+    stop: async () => { if (!over) { const gone = new Promise(r => run.once('exit', r)); try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(run.pid), '/T', '/F']); else process.kill(-run.pid, 'SIGTERM'); } catch { run.kill(); } await Promise.race([gone, new Promise(r => setTimeout(r, 4000))]); } run.stdout.destroy(); run.stderr.destroy(); await sweep(home); },
   };
 }
 

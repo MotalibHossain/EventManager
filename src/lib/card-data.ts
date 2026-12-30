@@ -1,5 +1,6 @@
 import type { Bi, CardData } from '@/cards/types';
 import { planRows } from './card-text';
+import { pathOf } from './link';
 import { bi, BANGLA, dateParts, digits, findWord, money, timeText } from './text';
 import type { EventData, Person, Settings, Word } from './types';
 
@@ -23,7 +24,7 @@ function both(value: string, lists: Word[]): Bi {
 
 /** Everything a card may print about a person and the event. The key is what is written between {{ }}. */
 export function cardData(p: Person, e: EventData, s: Settings, site: string): CardData {
-  const d = p.data, date = dateParts(e.date), pass = e.passTypes.find(t => t.id === d.pass) ?? e.passTypes[0];
+  const d = p.data, link = site + pathOf(e, 'c', p.code), date = dateParts(e.date), pass = e.passTypes.find(t => t.id === d.pass) ?? e.passTypes[0];
   const [latin, bangla] = [d.name && !BANGLA.test(d.name) ? d.name : '', d.name_bn || (BANGLA.test(d.name ?? '') ? d.name : '')];
   const values: Record<string, Bi> = {
     name: bi(latin || bangla, bangla || latin),
@@ -43,7 +44,7 @@ export function cardData(p: Person, e: EventData, s: Settings, site: string): Ca
     time: timeText(e.time),
     org: e.org, org_short: e.orgShort, address: some(e.address) ? e.address : e.org, site: bi(e.site, e.site), org_email: bi(e.email, e.email),
     greeting: e.greeting, quote: e.quote, found: some(e.address) || some(e.org) ? e.found : bi(),
-    link: bi(`${site}/c/${p.code}`, `${site}/c/${p.code}`),
+    link: bi(link, link),
     plan: e.plan?.some(x => !x.hide) ? bi('yes', 'yes') : bi(),
   };
   for (const f of e.fields) if (!(f.key in values)) values[f.key] = both(d[f.key] ?? '', s.words);

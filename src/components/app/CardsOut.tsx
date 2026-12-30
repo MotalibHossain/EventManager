@@ -7,13 +7,13 @@ import { useApp } from './app';
 import { PersonFace, useEvent, useOrigin } from './event';
 import { useFolders, useMaker, type Files } from './maker';
 import { statusOf } from './status';
-import { Choice, Dialog, Fold, Icon, Progress, Select, TextField, Tick } from './ui';
+import { Choice, Dialog, Fold, Icon, Measure, Progress, Select, Tick } from './ui';
 
 const Warn = ({ children }: { children: React.ReactNode }) => <p className="flex gap-2.5 rounded-lg bg-amber-wash px-3.5 py-2.5 font-medium text-amber"><Icon name="warn" size={19} className="mt-0.5" /><span>{children}</span></p>;
 
 /** Print cards on paper, or save them as files. For everyone, for the people who were ticked, or for one person. */
 export function CardsOut({ people: given, all, start, onClose }: { people: Person[]; all: boolean; start: 'print' | 'save'; onClose: () => void }) {
-  const { t, say, save } = useApp(), { event, people, designFor, sizeFor, change, putPeople, settings } = useEvent(), e = event.data, p = e.print, origin = useOrigin(), canPick = useFolders();
+  const { t, say, save } = useApp(), { event, joining: people, designFor, sizeFor, change, putPeople, settings } = useEvent(), e = event.data, p = e.print, unit = e.size.unit ?? 'mm', origin = useOrigin(), canPick = useFolders();
   const { work, stop, printFile, exportTo, label } = useMaker();
   const [mode, setMode] = useState(start), [who, setWho] = useState('all'), [face, setFace] = useState<'front' | 'back'>('front'), [sheet, setSheet] = useState(0), [printed, setPrinted] = useState<string[] | null>(null);
   const [files, setFiles] = useState<'pictures' | 'sheet' | 'both'>('both'), [dpi, setDpi] = useState('300'), [type, setType] = useState<Files['type']>('png');
@@ -25,7 +25,7 @@ export function CardsOut({ people: given, all, start, onClose }: { people: Perso
   const list = mode === 'save' || !mixed ? chosen : (way || (up.length >= wide.length ? 'up' : 'wide')) === 'up' ? up : wide;
   const size = list.length ? sizeFor(designFor(list[0])) : { w: 54, h: 86, r: 3 }, plan = planSheet(size, p), sheets = Math.ceil(list.length / Math.max(1, plan.per)), n = Math.min(sheet, Math.max(0, sheets - 1)), page = list.slice(n * plan.per, (n + 1) * plan.per);
   const set = (patch: Partial<PrintSettings>) => change({ print: { ...p, ...patch } }), none = list.filter(x => !x.photo).length, local = e.qr.includes('{{link}}') && /localhost|127\.0\.0\.1/.test(settings.publicUrl || origin);
-  const num = (text: string, k: 'bleed' | 'gap' | 'margin' | 'shiftX' | 'shiftY' | 'paperW' | 'paperH', min?: number) => <TextField label={text} type="number" step={0.5} min={min} value={String(p[k])} onChange={v => v !== '' && Number.isFinite(+v) && (min === undefined || +v >= min) && set({ [k]: +v })} />;
+  const num = (text: string, k: 'bleed' | 'gap' | 'margin' | 'shiftX' | 'shiftY' | 'paperW' | 'paperH', min = -20, max = 20) => <Measure key={k + unit} label={text} unit={unit} min={min} max={max} value={p[k]} onChange={v => set({ [k]: v, ...(k === 'gap' ? { spaced: true } : {}) })} />;
   const go = async (open: boolean) => { const now = list.map(x => x.id); if (await printFile(list, open)) setPrinted(now); };
   const out = (where: 'folder' | 'zip') => exportTo(list, where, { pictures: files !== 'sheet', sheet: files !== 'pictures', dpi: +dpi, type, sides: p.sides });
   const passes = e.passTypes.filter(x => given.some(y => y.data.pass === x.id)), off = !list.length || !!work;
@@ -59,11 +59,11 @@ export function CardsOut({ people: given, all, start, onClose }: { people: Perso
                 <div className="grid grid-cols-2 gap-3">
                   <Select label={t('Paper', 'কাগজ')} value={p.paper} onChange={v => set({ paper: v as PrintSettings['paper'] })} options={[{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3' }, { value: 'letter', label: 'Letter' }, { value: 'custom', label: t('Other size', 'অন্য মাপ') }, { value: 'card', label: t('One card a page', 'প্রতি পাতায় ১টি') }]} />
                   <Select label={t('Sides', 'পাশ')} value={p.sides} onChange={v => set({ sides: v as PrintSettings['sides'] })} options={[{ value: 'both', label: t('Front and back', 'সামনে ও পেছনে') }, { value: 'front', label: t('Fronts only', 'শুধু সামনে') }, { value: 'back', label: t('Backs only', 'শুধু পেছনে') }]} />
-                  {p.paper === 'custom' && <>{num(t('Width (mm)', 'প্রস্থ (মিমি)'), 'paperW', 50)}{num(t('Height (mm)', 'উচ্চতা (মিমি)'), 'paperH', 50)}</>}
+                  {p.paper === 'custom' && <>{num(t('Width', 'প্রস্থ'), 'paperW', 50, 1500)}{num(t('Height', 'উচ্চতা'), 'paperH', 50, 1500)}</>}
                 </div>
                 <Select label={t('Cutting guide', 'কাটার দাগ')} value={p.marks} onChange={v => set({ marks: v as PrintSettings['marks'] })} options={[{ value: 'cut', label: t('Marks at the edge, for a paper cutter', 'কিনারায় দাগ, কাটার মেশিনের জন্য') }, { value: 'outline', label: t('Thin line around each, for scissors', 'চারপাশে পাতলা রেখা, কাঁচির জন্য') }, { value: 'none', label: t('None', 'লাগবে না') }]} />
-                <div className="grid grid-cols-3 gap-3">{num(t('Extra edge', 'বাড়তি কিনারা'), 'bleed', 0)}{num(t('Gap', 'মাঝের ফাঁক'), 'gap', 0)}{num(t('Margin', 'মার্জিন'), 'margin', 0)}</div>
-                <p className="hint">{t('In mm. The extra edge is colour that is cut away, so no white line shows if a cut is slightly off.', 'মিমি-তে। বাড়তি কিনারা কেটে ফেলা হয়, তাই কাটা একটু সরে গেলেও সাদা দাগ দেখা যায় না।')}</p>
+                <div className="grid grid-cols-3 gap-3">{num(t('Extra edge', 'বাড়তি কিনারা'), 'bleed', 0, 20)}{num(t('Gap between', 'মাঝের ফাঁক'), 'gap', 0, 50)}{num(t('Margin', 'মার্জিন'), 'margin', 0, 50)}</div>
+                <p className="hint">{t('The gap is the white space between two cards. The extra edge is colour that is cut away, so no white line shows if a cut is slightly off.', 'মাঝের ফাঁক হলো দুই কার্ডের মাঝের সাদা জায়গা। বাড়তি কিনারা কেটে ফেলা হয়, তাই কাটা একটু সরে গেলেও সাদা দাগ দেখা যায় না।')}</p>
                 {p.sides === 'both' && <><div className="grid grid-cols-2 gap-3">{num(t('Move backs right', 'পেছন ডানে সরান'), 'shiftX')}{num(t('Move backs down', 'পেছন নিচে সরান'), 'shiftY')}</div><p className="hint">{t('Example: if the back is printed 1 mm too far left, enter 1.', 'যেমন: পেছনের দিক ১ মিমি বাঁয়ে ছাপা হলে ১ লিখুন।')}</p></>}
                 <Tick label={t('Show where to punch the clip slot', 'ক্লিপের ছিদ্রের জায়গা দেখান')} checked={p.punch} onChange={v => set({ punch: v })} />
               </Fold>

@@ -1,7 +1,8 @@
 import { Link } from '@/client/router';
 import { useSite } from '@/client/site';
 import { drawn } from '@/lib/site';
-import { langOfText, typedOver } from '@/lib/text';
+import { inUnit, limits, numberIn, toMm, type Unit } from '@/lib/measure';
+import { digits, langOfText, typedOver } from '@/lib/text';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Bi, Lang } from '@/cards/types';
 import { useApp, useAutosave } from './app';
@@ -232,6 +233,44 @@ export function Stepper({ label, value, min = 1, onChange, className }: { label:
           <input id={id} className="w-full min-w-0 border-x border-line text-center font-semibold tabular-nums outline-none" inputMode="numeric" value={value} onChange={e => onChange(e.target.value.replace(/[^\d০-৯]/g, ''))} />
           <button type="button" className="grid w-9 shrink-0 place-items-center hover:bg-blue-wash" aria-label={t('One more', 'একজন বেশি')} onClick={() => onChange(String(n + 1))}><Icon name="plus" size={15} /></button>
         </div>
+      )}
+    </Field>
+  );
+}
+
+/**
+ * A length. It can be typed freely: half a number stays in the box and is used as soon as it is whole and possible, a moment
+ * after the last key or when the box is left. `value`, `min` and `max` are millimetres, whatever unit is shown.
+ */
+export function Measure({ label, value, unit, min, max, onChange, className, autoFocus }: { label: string; value: number; unit: Unit; min: number; max: number; onChange: (mm: number) => void; className?: string; autoFocus?: boolean }) {
+  const { t, lang } = useApp(), [draft, setDraft] = useState<string | null>(null), [bad, setBad] = useState(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined), send = useRef(onChange), wait = useRef<number | null>(null);
+  send.current = onChange;
+  const [low, high] = limits(min, max, unit), fits = (n: number | null) => n !== null && n >= low && n <= high;
+  const use = () => { clearTimeout(timer.current); const mm = wait.current; wait.current = null; if (mm !== null) send.current(mm); };
+  // Closing the page or the window a moment after typing still keeps what was typed.
+  useEffect(() => () => { clearTimeout(timer.current); if (wait.current !== null) send.current(wait.current); }, []);
+  const type = (text: string) => {
+    const n = numberIn(text), ok = fits(n);
+    setDraft(text); clearTimeout(timer.current); wait.current = ok ? toMm(n!, unit) : null;
+    if (ok) setBad(false);
+    timer.current = setTimeout(() => (ok ? use() : setBad(true)), 600);
+  };
+  const leave = () => {
+    const n = draft === null ? null : numberIn(draft);
+    // Too small or too large becomes the nearest size that is possible; what is no number at all goes back to the last one.
+    if (n !== null && !fits(n)) wait.current = toMm(Math.min(high, Math.max(low, n)), unit);
+    use(); setDraft(null); setBad(false);
+  };
+  const step = (by: number) => type(String(Math.min(high, Math.max(low, Math.round(((numberIn(draft ?? '') ?? Number(inUnit(value, unit))) + by) * 1000) / 1000))));
+  return (
+    <Field label={label} className={className} hint={bad ? <span role="alert" className="font-semibold text-red">{t(`Between ${low} and ${high}`, `${digits(low).bn} থেকে ${digits(high).bn}`)}</span> : undefined}>
+      {id => (
+        <span className="relative block">
+          <input id={id} className={`input !pr-11 tabular-nums ${bad ? '!border-red' : ''}`} inputMode={min < 0 ? undefined : 'decimal'} autoComplete="off" autoFocus={autoFocus} aria-invalid={bad || undefined} value={draft ?? digits(inUnit(value, unit))[lang]}
+            onFocus={e => e.target.select()} onChange={e => type(e.target.value)} onBlur={leave}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); leave(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step((e.key === 'ArrowUp' ? 1 : -1) * (unit === 'in' ? 0.05 : max <= 50 ? 0.5 : 1)); } }} />
+          <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-[0.9rem] text-soft" aria-hidden>{unit === 'in' ? t('in', 'ইঞ্চি') : t('mm', 'মিমি')}</span>
+        </span>
       )}
     </Field>
   );

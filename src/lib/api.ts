@@ -1,6 +1,6 @@
 import type { Bi, CardEdit, Crop, Design, Photo } from '@/cards/types';
 import type { Site } from './site';
-import type { BudgetLine, EventData, EventRow, Known, MoneyItem, Person, PersonData, PlanItem, Settings, Todo } from './types';
+import type { BudgetLine, EventData, EventRow, Known, MoneyItem, Person, PersonData, PlanItem, RegForm, Settings, Todo } from './types';
 
 // Everything the pages can ask the website to do, in one list. The server keeps to it (src/server/api.ts) and the pages
 // call it (src/client/api.ts), so a mistake between the two is found while building.
@@ -17,7 +17,7 @@ export type SignUp = { name: string; email: string; pass: Pass; club: string; la
 export type Mate = { id: string; name: string; email: string; role: 'owner' | 'editor'; seen: string | null };
 
 /** An event in the list, with its card design as a place in `faces` (-1 = an original one). Its programme and plans stay behind. */
-export type Listed = EventRow & { people: number; made: number; printed: number; face: number };
+export type Listed = EventRow & { people: number; /** Of these, how many do not take part. They get no card. */ out: number; made: number; printed: number; face: number };
 /** Settings and designs hold only what the organisation has changed; the pages know the first values themselves. */
 export type Home = { events: Listed[]; faces: Design[]; designs: Design[]; settings: Partial<Settings> };
 export type Bundle = { event: EventRow; people: Person[]; money: MoneyItem[]; own: Design[]; designs: Design[]; settings: Partial<Settings> };
@@ -85,6 +85,9 @@ export type Api = {
   renumberPeople(event: string, ids: string[]): Person[];
   copyPeople(from: string, to: string): { people: Person[]; added: number };
   markArrived(code: string, on: boolean): string | null;
+  // The registration form
+  regForm(event: string): RegForm;
+  setRegForm(event: string, change: { on?: boolean; ask?: string[] }): RegForm;
   // Money
   saveMoney(event: string, id: string | null, change: MoneyChange): MoneyItem;
   removeMoney(event: string, id: string, back?: boolean): Done;

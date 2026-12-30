@@ -198,7 +198,7 @@ src/app                     the pages and routes of Next.js
   art, guest.css            files that are made while building: the drawings, the style sheet of the guest pages
 src/components/site         the parts of the public pages
 src/components/app          the parts of the app
-src/components/guest        event page, invitation and card check, for people without an account
+src/components/guest        event page, invitation, registration form and card check, for people without an account
 src/styles                  Tailwind: theme.css holds the colours, letters and corners that all pages share, globals.css puts
                             the styles of the public pages (site.css) and of the app (app.css) into one file
 src/client                  what runs in the browser beside the components: questions to the API, navigation, settings
@@ -215,7 +215,7 @@ scripts, tests              dev, deploy and backup; what "npm test" runs
 
 - **A new page:** add a folder with a `page.tsx` under `src/app/(portal)`, and its address to `run_worker_first` in `wrangler.jsonc`, to `ONE` in `src/server/site.ts` and to `MINE` in `src/components/app/Portal.tsx`.
 - **A new question to the database:** write the function in `src/server`, add its form to `src/lib/api.ts` and its name to one of the lists in `src/server/api.ts`. The list decides who may call it.
-- **Links:** use `Link`, never a plain `<a>`, for pages of the website: `next/link` on the public pages, `@/client/router` in the app. The guest pages (`/e`, `/i`, `/c`) come from the Worker and keep plain links.
+- **Links:** use `Link`, never a plain `<a>`, for pages of the website: `next/link` on the public pages, `@/client/router` in the app. The guest pages (`/e`, `/i`, `/r`, `/c`) come from the Worker and keep plain links. The name of the organisation stands in front of them (`/iTechEys/i/CODE`); make such links with `pathOf` in `src/lib/link.ts`.
 - **Widths:** the public pages change at `phone`, `tablet` and `desk` (`max-tablet:hidden`), the app at `sm`, `md` and `lg`.
 - **Colours and corners:** use the names from `src/styles/theme.css`, such as `bg-ocean`, `text-soft` or `rounded-xl`. Then the choice of the super admin reaches the new part too.
 

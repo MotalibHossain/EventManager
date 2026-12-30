@@ -6,9 +6,9 @@ import { colorsOf, drawn, logoUrl, lookTag, said, type Site } from '@/lib/site';
 // no JavaScript with them, so they open at once on any phone.
 
 export type Guest = { site: Site; lang: Lang; t: (en: string, bn: string) => string };
-type Props = Guest & { title: string; about?: string; /** The full address of the website, for the picture that WhatsApp shows. */ origin: string; /** Address of the same page, for the other language. */ turn?: string; children: React.ReactNode };
+type Props = Guest & { title: string; about?: string; /** The full address of the website, for the picture that WhatsApp shows. */ origin: string; /** Address of the same page, for the other language. */ turn?: string; /** The organisation the page is about, and its logo: WhatsApp then shows them, and not this website. */ club?: string; picture?: string; children: React.ReactNode };
 
-export function GuestPage({ site, lang, t, title, about, origin, turn, children }: Props) {
+export function GuestPage({ site, lang, t, title, about, origin, turn, club, picture, children }: Props) {
   const other = site.langs.find(l => l !== lang), home = lang === 'bn' ? '/bn/' : '/', look = lookTag(site), logo = <SiteLogo site={site} lang={lang} className="h-6.5" />;
   return (
     <html lang={lang}>
@@ -16,7 +16,7 @@ export function GuestPage({ site, lang, t, title, about, origin, turn, children 
         <meta charSet="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>{title}</title>
         <meta name="theme-color" content={colorsOf(site).main} /><link rel="icon" href={logoUrl(site) || drawn(site, '/favicon.svg')} /><link rel="stylesheet" href="/guest.css" />
         {look && <style id="look" dangerouslySetInnerHTML={{ __html: look }} />}
-        {about && <><meta name="description" content={about} /><meta property="og:title" content={title} /><meta property="og:description" content={about} /><meta property="og:type" content="website" /><meta property="og:image" content={`${origin}${logoUrl(site) || '/brand/share.png'}`} /></>}
+        {about && <><meta name="description" content={about} /><meta property="og:title" content={title} />{club && <meta property="og:site_name" content={club} />}<meta property="og:description" content={club && !about.includes(club) ? `${club}. ${about}` : about} /><meta property="og:type" content="website" />{(picture || !club) && <meta property="og:image" content={`${origin}${picture || logoUrl(site) || '/brand/share.png'}`} />}</>}
       </head>
       <body>
         {children}

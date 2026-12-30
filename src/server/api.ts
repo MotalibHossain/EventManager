@@ -6,6 +6,7 @@ import { textOf } from './data';
 import { Told } from './env';
 import * as events from './events';
 import { roomOf } from './files';
+import { regForm, setRegForm } from './forms';
 import type { Ctx, Member } from './session';
 import { saveSite } from './site';
 
@@ -21,6 +22,7 @@ const { home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList
 const MEMBERS = {
   askVerify, saveName, newPassword, signOutOthers, removeMe, listTeam, roomOf,
   home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames, savePerson, knownPeople, importPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign, markArrived,
+  regForm, setRegForm,
 };
 
 const { addMate, removeMate, mateAccess } = accounts;

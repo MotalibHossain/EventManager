@@ -1,15 +1,18 @@
 import { clean } from './accounts';
 import { api, failed, fromHere } from './api';
+import { splitClub } from '@/lib/link';
 import type { Env } from './env';
 import { saveFile, showFile, tidy } from './files';
 import { calendar, card, invitation, logo, memberPage } from './pages';
+import { register } from './register';
 import { whoIs, type Ctx, type Member } from './session';
 import { appPage, appPart, contentRules, manifest, publicPage, settings, siteDrawing, siteLogo } from './site';
 
 // The Worker, the part of the website that runs at Cloudflare. Next.js has made the pages, programs and pictures as files, and
 // Cloudflare serves most of them by itself. This arrives here: the pages, into which the settings of the website are written
 // (site.ts), the API (/api), the pictures of an organisation (/files), the page of an event for its members (/e), the page
-// behind the QR code of a card (/c) and the invitation of one person (/i). Which addresses come here first is listed in
+// behind the QR code of a card (/c), the invitation of one person (/i) and the registration form (/r). The name of the organisation may
+// stand in front of the last four: /iTechEys/i/CODE. Which addresses come here first is listed in
 // wrangler.jsonc, under run_worker_first.
 
 /** What a browser may do on these pages: only use things of this website. */
@@ -39,7 +42,8 @@ async function answer(c: Ctx): Promise<Response> {
   if (first === 'files' && get) return showFile(c, second);
   if (first === 'e' && get) return third === 'calendar' ? calendar(c, second) : third === 'logo' ? logo(c, second) : memberPage(c, second);
   if (first === 'c') return card(c, second);
-  if (first === 'i') return third === 'calendar' && get ? calendar(c, second, true) : third === 'logo' && get ? logo(c, second, true) : invitation(c, second);
+  if (first === 'i') return third === 'calendar' && get ? calendar(c, second, true) : third === 'logo' && get ? logo(c, second, 'person') : invitation(c, second);
+  if (first === 'r') return third === 'logo' && get ? logo(c, second, 'form') : register(c, second);
   if (!get) return new Response('Not allowed', { status: 405 });
   if (first === 'manifest.webmanifest') return manifest(c);
   if (first === 'site') return second === 'logo' ? siteLogo(c) : second === 'settings' ? settings(c) : new Response('Not found', { status: 404 });
@@ -57,8 +61,10 @@ export default {
     // Problems of work that goes on after the answer, such as sending an email, are written to the log of Cloudflare.
     const later: Ctx['later'] = work => ctx.waitUntil(work.catch(e => console.error(e)));
     try {
+      const named = splitClub(url.pathname);
+      if (named) url.pathname = named.path;
       const personal = /^\/(api|files|c)\//.test(url.pathname);
-      const c: Ctx = { env, req, url, out, later, who: personal ? await whoIs(env, req, url, later) : null };
+      const c: Ctx = { env, req, url, out, later, club: named?.club, who: personal ? await whoIs(env, req, url, later) : null };
       return guard(await answer(c), out);
     } catch (e) { return guard(failed(e), out); }
   },

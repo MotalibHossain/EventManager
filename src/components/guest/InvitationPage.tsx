@@ -1,13 +1,13 @@
 import { Ask, button, GuestPage, Head, Icon, LINK, type Guest } from './GuestPage';
 
-type Props = Guest & { origin: string; at: string; name: string; title: string; about: string; club: string; when: string; venue: string; map: string; calendar: string; plan: string; answer: 'yes' | 'no' | null; over: boolean; contact?: { number: string; shown: string } };
+type Props = Guest & { origin: string; at: string; name: string; title: string; about: string; club: string; /** It has a logo of its own. */ own: boolean; when: string; venue: string; map: string; calendar: string; plan: string; answer: 'yes' | 'no' | null; over: boolean; contact?: { number: string; shown: string } };
 const MORE = 'inline-flex min-h-9.5 items-center gap-2 font-semibold text-sky underline underline-offset-[0.2em]', PANEL = 'rounded-2xl px-6 pt-5 pb-5.5';
 
 /** The invitation of one person, with two buttons: I will come, I cannot come. */
-export function InvitationPage({ at, name, title, about, club, when, venue, map, calendar, plan, answer, over, contact, origin, ...g }: Props) {
+export function InvitationPage({ at, name, title, about, club, own, when, venue, map, calendar, plan, answer, over, contact, origin, ...g }: Props) {
   const { t } = g, yes = answer === 'yes';
   return (
-    <GuestPage {...g} title={title} about={about} origin={origin} turn={at}>
+    <GuestPage {...g} title={title} about={about} origin={origin} turn={at} club={club} picture={own ? `${at}/logo` : undefined}>
       <Head logo={`${at}/logo`} club={club} before={t(`Dear ${name}, you are invited to`, `প্রিয় ${name}, আপনাকে সাদর আমন্ত্রণ`)} title={title} when={when} venue={venue} />
       <main className="wrap flex-1 py-8">
         {over ? <p className={`${PANEL} bg-white`}>{t('This event has taken place. Thank you for being part of it.', 'অনুষ্ঠানটি সম্পন্ন হয়েছে। সঙ্গে থাকার জন্য আপনাকে ধন্যবাদ।')}</p>

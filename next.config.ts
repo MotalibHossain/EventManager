@@ -6,7 +6,7 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 // website fits into the free plan. While working on the website, Next.js runs by itself and passes the addresses below on to
 // the Worker, which scripts/dev.mjs starts beside it.
 
-const WORKER = ['/api', '/files', '/e', '/c', '/i', '/t', '/site'];
+const WORKER = ['/api', '/files', '/e', '/c', '/i', '/r', '/t', '/site'];
 
 export default (phase: string): NextConfig => ({
   reactStrictMode: false,
@@ -22,7 +22,7 @@ export default (phase: string): NextConfig => ({
     ? {
         rewrites: async () => {
           const to = process.env.WORKER_ADDRESS ?? 'http://127.0.0.1:8787';
-          return { beforeFiles: [...WORKER.map(p => ({ source: `${p}/:path*`, destination: `${to}${p}/:path*` })), { source: '/manifest.webmanifest', destination: `${to}/manifest.webmanifest` }], afterFiles: [], fallback: [] };
+          return { beforeFiles: [...WORKER.map(p => ({ source: `${p}/:path*`, destination: `${to}${p}/:path*` })), { source: '/:club/:kind(i|c|e|r)/:path*', destination: `${to}/:club/:kind/:path*` }, { source: '/manifest.webmanifest', destination: `${to}/manifest.webmanifest` }], afterFiles: [], fallback: [] };
         },
       }
     : { output: 'export' }),

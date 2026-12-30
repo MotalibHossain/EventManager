@@ -4,6 +4,7 @@ import { PLANS } from '@/cards/posters';
 import type { Bi, Lang } from '@/cards/types';
 import { dayName, planRows } from '@/lib/card-text';
 import { clock, goingOn, inOrder, lookFor, minutes, newKey, nextTime, planFrom, READY, readyFor, readyTasks } from '@/lib/plans';
+import { pathOf } from '@/lib/link';
 import { posterData } from '@/lib/poster-data';
 import { asText, bi, dateParts, digits, say as sayIn, timeText, typedOver } from '@/lib/text';
 import type { PlanItem, Todo } from '@/lib/types';
@@ -22,7 +23,7 @@ export function Schedule() {
   const { t, say, lang } = useApp(), { event, editList, settings } = useEvent(), e = event.data, origin = useOrigin();
   const [view, setView] = useState<'plan' | 'todo'>('plan'), [share, setShare] = useState(false), [more, setMore] = useState(0);
   const plan = useMemo(() => inOrder(e.plan), [e.plan]), last = Math.max(0, ...plan.map(x => x.day)) + more, open = e.todo.filter(x => !x.done).length;
-  const link = e.page.on && e.page.code ? `${settings.publicUrl || origin}/e/${e.page.code}` : '';
+  const link = e.page.on && e.page.code ? (settings.publicUrl || origin) + pathOf(e, 'e', e.page.code) : '';
   const make = useCallback((l: Lang) => posterData(e, settings, settings.publicUrl || origin, l, { heading: HEADING, rows: planRows(e), page: link }), [e, settings, origin, link]);
   const shift = (by: number) => editList('plan', plan.filter(x => x.at).map(x => ({ ...x, at: clock(minutes(x.at)! + by) })));
   const first = plan.find(x => x.day === 0 && x.at), off = first && e.time ? minutes(e.time)! - minutes(first.at)! : 0;

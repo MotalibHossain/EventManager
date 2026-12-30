@@ -5,7 +5,7 @@ export type Word = Bi & { also?: string[] };
 export type PassType = { id: string; label: Bi; color: string; /** People with this pass pay no fee. */ free?: boolean };
 export type Field = { key: string; label: Bi; /** Shown as a column in the list of people. */ list: boolean; /** Added by the committee, so it may be removed. */ own?: boolean };
 export type Signer = { name: Bi; title: Bi; file: Photo | null };
-export type CardSize = { id: string; w: number; h: number; r: number };
+export type CardSize = { id: string; w: number; h: number; r: number; /** What the committee measures in. The numbers themselves are always millimetres. */ unit?: 'mm' | 'in' };
 
 /** Texts and lists of the organisation. A new event starts with a copy of these. */
 export type Shared = {
@@ -92,6 +92,9 @@ export type Person = {
   answer: 'yes' | 'no' | null;
   updatedAt: string;
 };
+
+/** The registration form of an event. `ask`: the details it asks for besides name and mobile. */
+export type RegForm = { code: string; on: boolean; ask: string[] };
 
 export type User = { id: string; name: string; email: string; role: 'admin' | 'editor' };
 

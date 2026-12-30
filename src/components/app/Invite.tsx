@@ -5,6 +5,8 @@ import { stampPeople } from '@/client/api';
 import { imageUrl } from '@/cards/CardSvg';
 import type { Lang } from '@/cards/types';
 import { INVITE, international, inviteLink, inviteText, MARKS, nameOf, whatsApp } from '@/lib/invite';
+import { saysText } from '@/lib/joining';
+import { pathOf } from '@/lib/link';
 import { bi, dateParts, digits, say as sayIn, timeText, toLatinDigits } from '@/lib/text';
 import type { Person } from '@/lib/types';
 import { useApp, useAutosave } from './app';
@@ -18,12 +20,12 @@ const stateOf = (p: Person): State => p.answer ?? (p.invitedAt ? 'open' : 'new')
 
 /** Everybody gets a message with a link of their own, by WhatsApp or email, and answers there with one tap. */
 export function Invite() {
-  const { langs } = useSite(), { t, say, lang, save, note } = useApp(), { event, people, putPeople, settings, change } = useEvent(), e = event.data, origin = useOrigin(), site = settings.publicUrl || origin, local = /localhost|127\.0\.0\.1/.test(site);
+  const { langs } = useSite(), { t, say, lang, save, note } = useApp(), { event, joining: people, putPeople, settings, change } = useEvent(), e = event.data, origin = useOrigin(), site = settings.publicUrl || origin, local = /localhost|127\.0\.0\.1/.test(site);
   const [show, setShow] = useState<State | 'all'>('all'), [find, setFind] = useState(''), [at, setAt] = useState<Lang>(lang), [editing, setEditing] = useState(false);
   const [text, setText, sendText] = useAutosave(e.invite ?? NONE, invite => change({ invite }));
 
   const count = (s: State) => people.filter(p => stateOf(p) === s).length, next = people.find(p => stateOf(p) === 'new'), q = toLatinDigits(find.normalize('NFC').toLowerCase().trim());
-  const list = people.filter(p => (show === 'all' || stateOf(p) === show) && (!q || Object.values(p.data).some(v => v?.toLowerCase().includes(q)) || String(p.sl) === q));
+  const list = people.filter(p => (show === 'all' || stateOf(p) === show) && (!q || saysText(p.data, q) || String(p.sl) === q));
   const words = (p: Person) => inviteText(e, p, at, site, text[at] || INVITE[at]), example = next ?? people[0];
   const subject = sayIn(e.title, at);
 
@@ -32,7 +34,7 @@ export function Invite() {
   const send = (p: Person) => { window.open(whatsApp(p.data.mobile ?? '', words(p)), '_blank', 'noopener'); mark(p); };
   const forGroup = () => {
     const when = [say2(dateParts(e.date)?.full), say2(timeText(e.time))].filter(Boolean).join(', ');
-    return [at === 'bn' ? `প্রিয় সবাই,\n${subject} অনুষ্ঠানে আপনাদের আন্তরিক আমন্ত্রণ।` : `Dear all,\nyou are warmly invited to ${subject}.`, when, say2(e.venue), e.page?.on ? `${site}/e/${e.page.code}?l=${at}` : '', say2(e.org)].filter(Boolean).join('\n');
+    return [at === 'bn' ? `প্রিয় সবাই,\n${subject} অনুষ্ঠানে আপনাদের আন্তরিক আমন্ত্রণ।` : `Dear all,\nyou are warmly invited to ${subject}.`, when, say2(e.venue), e.page?.on ? `${site}${pathOf(e, 'e', e.page.code)}?l=${at}` : '', say2(e.org)].filter(Boolean).join('\n');
   };
   const say2 = (b?: { en: string; bn: string }) => sayIn(b, at).replace(/\u00a0/g, ' ');
 
@@ -68,7 +70,7 @@ export function Invite() {
               {next && <button className="btn btn-main" onClick={() => send(next)}><Icon name="whatsapp" /><span className="truncate">{t(`Send to ${nameOf(next, lang)}`, `${nameOf(next, lang)}-কে পাঠান`)}</span></button>}
               <div className="flex flex-wrap gap-1.5">
                 <button className="btn btn-sm" onClick={() => setEditing(true)}><Icon name="edit" />{t('Change the text', 'লেখা বদলান')}</button>
-                <a className="btn btn-sm" href={inviteLink('', example, at)} target="_blank" rel="noreferrer"><Icon name="view" />{t('See the page', 'পাতাটি দেখুন')}</a>
+                <a className="btn btn-sm" href={inviteLink('', e, example, at)} target="_blank" rel="noreferrer"><Icon name="view" />{t('See the page', 'পাতাটি দেখুন')}</a>
                 <button className="btn btn-sm" onClick={() => copy(forGroup(), t('Text for a group copied', 'গ্রুপের জন্য লেখা কপি হয়েছে'))}><Icon name="copy" />{t('Text for a group', 'গ্রুপের জন্য লেখা')}</button>
               </div>
             </>
@@ -86,7 +88,7 @@ export function Invite() {
         </div>
         {!list.length ? <Empty title={q ? t('No matches found', 'কোনো মিল পাওয়া যায়নি') : t('No entries', 'কোনো নাম নেই')}>{q ? <button className="btn" onClick={() => { setFind(''); setShow('all'); }}>{t('Show everyone', 'সবাইকে দেখান')}</button> : null}</Empty> : (
           <ul className="panel divide-y divide-line">
-            {list.map(p => <Row key={p.id} p={p} text={words(p)} subject={subject} onSend={() => send(p)} onMark={on => mark(p, on)} onCopy={() => { copy(words(p), t('Message copied', 'বার্তা কপি হয়েছে')); mark(p); }} link={inviteLink('', p, at)} />)}
+            {list.map(p => <Row key={p.id} p={p} text={words(p)} subject={subject} onSend={() => send(p)} onMark={on => mark(p, on)} onCopy={() => { copy(words(p), t('Message copied', 'বার্তা কপি হয়েছে')); mark(p); }} link={inviteLink('', e, p, at)} />)}
           </ul>
         )}
       </div>

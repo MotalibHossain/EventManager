@@ -26,7 +26,7 @@ export const PRIVACY: Both = {
       { id: 'data', title: 'Data we process', body: [{ table: [
         ['Who', 'Data', 'Purpose'],
         ['Account holders', 'Name, email address, organisation, role, and the dates of sign-up and last use. The password is stored only as a salted hash and cannot be read by anyone.', 'To provide the account and keep it secure'],
-        ['Members and guests of an event', 'What the organiser enters: usually name, ID number, mobile number, email, department, passing year, blood group, home district, number of persons, fee paid and photo. Also the reply to an invitation and the time of arrival.', 'To invite people, print ID cards, manage fees and check entry'],
+        ['Members and guests of an event', 'What the organiser enters, or what you write in the registration form of an event: usually name, ID number, mobile number, email, department, passing year, blood group, home district, number of persons, fee paid and photo. Also the reply to an invitation and the time of arrival.', 'To invite people, print ID cards, manage fees and check entry'],
         ['Organisation and event', 'Programme, tasks, budget, income, expenses, receipts, logo, and the names and signatures of signatories.', 'To plan and document the event'],
         ['Visitors and security', 'After a failed login or a similar request: the email address used and a shortened, salted fingerprint of the internet address.', 'To stop attempts to guess passwords'],
       ] }, 'Blood group is health information and is optional. Organisers should ask for it only when the event needs it, for example at a camp.'] },
@@ -52,6 +52,7 @@ export const PRIVACY: Both = {
       { id: 'visible', title: 'What other people can see', body: [{ list: [
         'Scanning the QR code of a card shows the name, the event, its date and the pass type. All other details are shown only to the organiser’s team after login.',
         'The page of a personal invitation shows your name, the event, a contact number of the organiser if one is given, and your reply. Please do not pass this link on.',
+        'The registration form of an event, if the organiser opens it, shows the event, the fee and how to pay. It never shows who has registered.',
         'The public programme of an event, if the organiser opens it, contains no list of members.',
         'Photos of members are shown only to the organiser’s team, and on the cards that the team prints or shares.',
         'The administrator of the website sees the accounts, and the number of events and people in each. The administration pages show no member lists.',
@@ -107,7 +108,7 @@ export const PRIVACY: Both = {
       { id: 'data', title: 'যেসব তথ্য ব্যবহার করা হয়', body: [{ table: [
         ['কার', 'তথ্য', 'উদ্দেশ্য'],
         ['অ্যাকাউন্টধারী', 'নাম, ইমেইল ঠিকানা, সংগঠন, ভূমিকা এবং অ্যাকাউন্ট খোলা ও সর্বশেষ ব্যবহারের তারিখ। পাসওয়ার্ড কেবল সুরক্ষিত হ্যাশ হিসেবে থাকে, কেউ তা পড়তে পারে না।', 'অ্যাকাউন্টের সেবা দেওয়া ও সুরক্ষিত রাখা'],
-        ['অনুষ্ঠানের সদস্য ও অতিথি', 'আয়োজক যা লেখেন: সাধারণত নাম, আইডি নম্বর, মোবাইল নম্বর, ইমেইল, বিভাগ, পাসের বছর, রক্তের গ্রুপ, নিজ জেলা, মোট জন, পরিশোধিত ফি ও ছবি। এ ছাড়া আমন্ত্রণের উত্তর ও উপস্থিতির সময়।', 'আমন্ত্রণ জানানো, আইডি কার্ড ছাপা, ফি ব্যবস্থাপনা ও প্রবেশ যাচাই'],
+        ['অনুষ্ঠানের সদস্য ও অতিথি', 'আয়োজক যা লেখেন, অথবা অনুষ্ঠানের নিবন্ধন ফর্মে আপনি যা লেখেন: সাধারণত নাম, আইডি নম্বর, মোবাইল নম্বর, ইমেইল, বিভাগ, পাসের বছর, রক্তের গ্রুপ, নিজ জেলা, মোট জন, পরিশোধিত ফি ও ছবি। এ ছাড়া আমন্ত্রণের উত্তর ও উপস্থিতির সময়।', 'আমন্ত্রণ জানানো, আইডি কার্ড ছাপা, ফি ব্যবস্থাপনা ও প্রবেশ যাচাই'],
         ['সংগঠন ও অনুষ্ঠান', 'সূচি, করণীয়, বাজেট, আয়, ব্যয়, রসিদ, লোগো এবং স্বাক্ষরকারীদের নাম ও স্বাক্ষর।', 'অনুষ্ঠানের পরিকল্পনা ও হিসাব রাখা'],
         ['দর্শনার্থী ও নিরাপত্তা', 'লগ ইন ব্যর্থ হলে বা এ ধরনের অনুরোধে: ব্যবহৃত ইমেইল ঠিকানা এবং ইন্টারনেট ঠিকানার একটি সংক্ষিপ্ত, সুরক্ষিত ছাপ।', 'পাসওয়ার্ড অনুমানের চেষ্টা ঠেকানো'],
       ] }, 'রক্তের গ্রুপ স্বাস্থ্যসংক্রান্ত তথ্য এবং এটি দেওয়া ঐচ্ছিক। ক্যাম্পের মতো প্রয়োজন থাকলেই কেবল আয়োজকদের এটি চাওয়া উচিত।'] },
@@ -133,6 +134,7 @@ export const PRIVACY: Both = {
       { id: 'visible', title: 'অন্যরা কী দেখতে পারেন', body: [{ list: [
         'কার্ডের কিউআর কোড স্ক্যান করলে নাম, অনুষ্ঠান, তারিখ ও পাসের ধরন দেখা যায়। বাকি তথ্য লগ ইন করা আয়োজক দলই কেবল দেখতে পারে।',
         'ব্যক্তিগত আমন্ত্রণের পাতায় আপনার নাম, অনুষ্ঠান, দেওয়া থাকলে আয়োজকের যোগাযোগ নম্বর এবং আপনার উত্তর থাকে। লিংকটি অন্য কাউকে দেবেন না।',
+        'আয়োজক চালু করলে অনুষ্ঠানের নিবন্ধন ফর্মে অনুষ্ঠান, ফি ও পেমেন্টের তথ্য থাকে। কে কে নিবন্ধন করেছেন তা কখনো দেখানো হয় না।',
         'আয়োজক চালু করলে অনুষ্ঠানসূচির একটি প্রকাশ্য পাতা থাকে, তাতে সদস্যদের কোনো তালিকা থাকে না।',
         'সদস্যদের ছবি কেবল আয়োজক দল দেখতে পারে, আর থাকে তাদের ছাপা বা পাঠানো কার্ডে।',
         'ওয়েবসাইটের প্রশাসক অ্যাকাউন্টগুলো এবং প্রতিটিতে কতটি অনুষ্ঠান ও কতজন আছেন তা দেখেন। প্রশাসনের পাতায় সদস্যদের তালিকা থাকে না।',

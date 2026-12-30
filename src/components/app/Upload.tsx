@@ -5,6 +5,7 @@ import { check, understand, type Column, type Entry, type Options, type Read } f
 import { isPicture, matchPhotos } from '@/excel/photos';
 import { readTable } from '@/excel/read';
 import { writeXlsx } from '@/excel/write';
+import { TAKES } from '@/lib/joining';
 import { download } from '@/lib/photos';
 import { bi } from '@/lib/text';
 import type { Field, Person, PersonData } from '@/lib/types';
@@ -23,7 +24,7 @@ const mark = (d: PersonData) => ['member_id', 'mobile', 'name', 'name_bn'].map(k
 export function UploadExcel({ onClose, onPhotos }: { onClose: () => void; onPhotos: (photos: Chosen) => void }) {
   const { t, say, lang, save, note } = useApp(), { event, people, settings, putPeople } = useEvent(), router = useRouter(), e = event.data;
   const [file, setFile] = useState(''), [sheets, setSheets] = useState<Read[]>([]), [at, setAt] = useState(0), [error, setError] = useState(''), [over, setOver] = useState(false), [busy, setBusy] = useState(false);
-  const [options, setOptions] = useState<Options>({ spelling: true, names: true, guests: 'total' }), [skip, setSkip] = useState<Set<number>>(new Set()), [show, setShow] = useState<'all' | 'new' | 'update' | 'check' | 'nophoto'>('all');
+  const [options, setOptions] = useState<Options>({ spelling: true, names: true, guests: 'total', joining: 'yes' }), [skip, setSkip] = useState<Set<number>>(new Set()), [show, setShow] = useState<'all' | 'new' | 'update' | 'check' | 'nophoto'>('all');
   const [photos, setPhotos] = useState<File[]>([]), [noPicture, setNoPicture] = useState(false);
   const pick = useRef<HTMLInputElement>(null), pickPhotos = useRef<HTMLInputElement>(null), pickFolder = useRef<HTMLInputElement>(null);
 
@@ -42,7 +43,7 @@ export function UploadExcel({ onClose, onPhotos }: { onClose: () => void; onPhot
     setBusy(false);
   };
   const choosePhotos = (list: FileList | null) => { if (!list?.length) return; const found = Array.from(list).filter(isPicture); setPhotos(found); setNoPicture(!found.length); setShow('all'); };
-  const sample = () => download(t('People, example.xlsx', 'নামের তালিকা, নমুনা.xlsx'), writeXlsx('People', [['SL', ...e.fields.map(f => f.label.en || f.label.bn), 'Pass type']]));
+  const sample = () => download(t('People, example.xlsx', 'নামের তালিকা, নমুনা.xlsx'), writeXlsx('People', [['SL', ...e.fields.map(f => f.label.en || f.label.bn), 'Pass type', 'Participating (yes or no)']]));
 
   const read = sheets[at], result = useMemo(() => (read ? check(read, people, e, settings, options) : null), [read, people, e, settings, options]);
   // The SL of a file name is the one of this sheet. People who are not in the sheet are only found by ID, number or name.
@@ -84,9 +85,9 @@ export function UploadExcel({ onClose, onPhotos }: { onClose: () => void; onPhot
   const isNew = going.filter(x => !x.match), updates = going.filter(x => x.match && x.news.length), same = entries.filter(x => x.match && !x.news.length), odd = entries.filter(x => x.problems.length), total = isNew.length + updates.length;
   const shown = entries.filter(x => (show === 'all' ? true : show === 'new' ? !x.match : show === 'update' ? x.match && x.news.length : show === 'nophoto' ? !photoOf(x) && !x.match?.photo : x.problems.length));
   const setColumn = (c: Column, use: string) => setSheets(s => s.map((r, i) => (i !== at ? r : { ...r, columns: r.columns.map(x => (x.at === c.at ? { ...x, use } : use && use !== '+' && x.use === use ? { ...x, use: '' } : x)) })));
-  const uses = [{ value: '', label: t('Leave out', 'বাদ দিন') }, { value: 'sl', label: t('SL', 'ক্রম') }, ...e.fields.map(f => ({ value: f.key, label: say(f.label) })), { value: 'pass', label: t('Pass type', 'পাসের ধরন') }, { value: '+', label: t('Keep as a new detail', 'নতুন তথ্য হিসেবে রাখুন') }];
-  const spelled = groups(changes.filter(c => c.kind === 'department' || c.kind === 'district')), named = groups(changes.filter(c => c.kind === 'name')), zero = changes.filter(c => c.kind === 'mobile').length, extra = read.columns.filter(c => c.use === '+');
-  const fieldName = (k: string) => (k === 'pass' ? t('Pass type', 'পাসের ধরন') : k.startsWith('+') ? (read.columns.find(c => '+' + c.at === k)?.title ?? '') : (say(e.fields.find(f => f.key === k)?.label) || k));
+  const uses = [{ value: '', label: t('Leave out', 'বাদ দিন') }, { value: 'sl', label: t('SL', 'ক্রম') }, ...e.fields.map(f => ({ value: f.key, label: say(f.label) })), { value: 'pass', label: t('Pass type', 'পাসের ধরন') }, { value: 'takesPart', label: t('Participating, yes or no', 'অংশ নিচ্ছেন কি না') }, { value: '+', label: t('Keep as a new detail', 'নতুন তথ্য হিসেবে রাখুন') }];
+  const spelled = groups(changes.filter(c => c.kind === 'department' || c.kind === 'district')), named = groups(changes.filter(c => c.kind === 'name')), zero = changes.filter(c => c.kind === 'mobile').length, extra = read.columns.filter(c => c.use === '+'), said = read.columns.find(c => c.use === 'takesPart');
+  const fieldName = (k: string) => (k === 'pass' ? t('Pass type', 'পাসের ধরন') : k === 'takesPart' ? t('Status', 'অবস্থা') : k.startsWith('+') ? (read.columns.find(c => '+' + c.at === k)?.title ?? '') : (say(e.fields.find(f => f.key === k)?.label) || k));
   const sampleId = entries.find(x => x.data.member_id)?.data.member_id ?? '26800123';
   const line = (x: Entry) => { const d = { ...x.match?.data, ...x.data }; return [d.department, d.year, d.blood].filter(Boolean).join(', '); };
 
@@ -167,6 +168,7 @@ export function UploadExcel({ onClose, onPhotos }: { onClose: () => void; onPhot
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{d.mobile}</td>
                     <td className={`${td} min-w-28`}>
                       <span className={`tag ${x.match ? (x.news.length ? 'bg-blue-wash text-blue-deep' : 'bg-ground text-soft') : 'bg-green-wash text-green'}`}>{x.match ? (x.news.length ? t('Changed', 'বদলেছে') : t('Already here', 'আগেই আছে')) : t('New', 'নতুন')}</span>
+                      {d.takesPart === 'no' && <span className="tag ml-1.5 bg-ground text-soft">{say(TAKES.no)}</span>}
                       {x.match && x.news.length > 0 && <span className="hint ml-2">{x.news.map(fieldName).join(', ')}</span>}
                       {x.problems.map((p, i) => <span key={i} className="mt-1 block text-[0.94rem] font-medium text-amber">{say(p)}</span>)}
                     </td>
@@ -179,6 +181,14 @@ export function UploadExcel({ onClose, onPhotos }: { onClose: () => void; onPhot
         </div>
         {(same.length > 0 || empty > 0) && <p className="hint">{[same.length && t(`${same.length} people are already here with the same details.`, `${same.length} জনের তথ্য আগের মতোই আছে।`), empty && t(`${empty} rows without a name are left out.`, `নাম নেই এমন ${empty}টি সারি বাদ গেছে।`)].filter(Boolean).join(' ')}</p>}
       </div>
+
+      {(isNew.length > 0 || said) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-xl border border-line px-4 py-3.5">
+          <div className="min-w-52 flex-1"><p className="font-bold">{t('Do they all take part?', 'সবাই কি অংশ নিচ্ছেন?')}</p>
+            <p className="hint">{said ? t(`The column “${said.title}” says it: ${going.filter(x => x.data.takesPart === 'no').length} do not take part.`, `“${said.title}” কলাম থেকে নেওয়া: ${going.filter(x => x.data.takesPart === 'no').length} জন অংশ নিচ্ছেন না।`) : t('Whoever does not gets no card, no invitation and no fee. You can change it for each person in the list.', 'যিনি অংশ নিচ্ছেন না তাঁর কার্ড, আমন্ত্রণ বা ফি হয় না। তালিকায় প্রত্যেকের জন্য এটি বদলানো যায়।')}</p></div>
+          {!said && <Choice small hideLabel label={t('New people', 'নতুন মানুষ')} value={options.joining} onChange={v => setOptions({ ...options, joining: v })} options={[{ value: 'yes', label: t('All take part', 'সবাই অংশ নিচ্ছেন') }, { value: 'no', label: t('I choose later', 'পরে বেছে নেব') }]} />}
+        </div>
+      )}
 
       <div>
         <Fold title={t('Columns and spelling', 'কলাম ও বানান')} hint={extra.length ? t(`${extra.length} extra columns: ${extra.map(c => c.title).join(', ')}`, `${extra.length}টি বাড়তি কলাম: ${extra.map(c => c.title).join(', ')}`) : t('only if something looks wrong', 'কিছু ভুল মনে হলে')}>

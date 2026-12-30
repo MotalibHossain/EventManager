@@ -23,7 +23,7 @@ test('the first page shows every part of the website and both languages in its b
 });
 
 test('every picture and file that a page names is there', async () => {
-  for (const p of ['/', '/bn/', '/privacy', '/bn/terms', '/login', '/events/abc', '/e/nothing123', '/i/nothing123']) { const html = await (await v.fetch(p)).text(); for (const [, u] of html.matchAll(/(?:src|href)="(\/[^"#?]*\.\w+)"/g)) { const r = await v.fetch(u); assert.equal(r.status, 200, `${u} on ${p}`); assert.doesNotMatch(r.headers.get('content-type'), /html/, u); } }
+  for (const p of ['/', '/bn/', '/privacy', '/bn/terms', '/login', '/events/abc', '/e/nothing123', '/i/nothing123', '/r/nothing123', '/Club/i/nothing123']) { const html = await (await v.fetch(p)).text(); for (const [, u] of html.matchAll(/(?:src|href)="(\/[^"#?]*\.\w+)"/g)) { const r = await v.fetch(u); assert.equal(r.status, 200, `${u} on ${p}`); assert.doesNotMatch(r.headers.get('content-type'), /html/, u); } }
   const folder = new URL('../out/_next/static/', import.meta.url), css = readdirSync(folder, { recursive: true }).filter(f => f.endsWith('.css')).map(f => readFileSync(new URL(f.replaceAll('\\', '/'), folder), 'utf8')).join('') + readFileSync(new URL('../out/guest.css', import.meta.url), 'utf8');
   assert.match(css, /--ocean/);
   for (const u of new Set([...css.matchAll(/url\(['"]?(\/[^'")]+)/g)].map(m => m[1]))) assert.equal((await v.fetch(u)).status, 200, u);
@@ -31,11 +31,11 @@ test('every picture and file that a page names is there', async () => {
 
 test('addresses of the app open the app, anything else is not found', async () => {
   for (const p of ['/login', '/signup', '/forgot', '/reset?k=x', '/events', '/events/abc/money', '/settings', '/admin']) { const r = await v.fetch(p); assert.equal(r.status, 200, p); assert.match(await r.text(), /class="wait-ring"/, p); }
-  for (const p of ['/wp-login.php', '/.env', '/.dev.vars', '/.git/config', '/wrangler.json', '/migrations/0001_start.sql', '/nothing', '/e/x', '/c/x']) assert.equal((await v.fetch(p)).status, 404, p);
+  for (const p of ['/wp-login.php', '/.env', '/.dev.vars', '/.git/config', '/wrangler.json', '/migrations/0001_start.sql', '/nothing', '/e/x', '/c/x', '/r/x', '/Club/c/x', '/Club/x/abc']) assert.equal((await v.fetch(p)).status, 404, p);
 });
 
 test('safety rules on every kind of answer', async () => {
-  for (const p of ['/', '/privacy', '/app', '/login', '/nothing', '/e/nothing123', '/c/nothing123', '/i/nothing123', '/files/x']) { const h = (await v.fetch(p)).headers; assert.match(h.get('content-security-policy') ?? '', /default-src/, p); assert.equal(h.get('x-content-type-options'), 'nosniff', p); assert.equal(h.get('x-frame-options'), 'DENY', p); assert.ok(h.get('strict-transport-security'), p); }
+  for (const p of ['/', '/privacy', '/app', '/login', '/nothing', '/e/nothing123', '/c/nothing123', '/i/nothing123', '/r/nothing123', '/Club/r/nothing123', '/files/x']) { const h = (await v.fetch(p)).headers; assert.match(h.get('content-security-policy') ?? '', /default-src/, p); assert.equal(h.get('x-content-type-options'), 'nosniff', p); assert.equal(h.get('x-frame-options'), 'DENY', p); assert.ok(h.get('strict-transport-security'), p); }
   assert.match((await v.fetch('/login')).headers.get('x-robots-tag'), /noindex/); for (const p of ['/', '/bn/', '/privacy', '/terms']) assert.equal((await v.fetch(p)).headers.get('x-robots-tag'), 'all', p);
 });
 

@@ -76,7 +76,7 @@ function FeeFact({ fee, send }: { fee: number; send: (p: Partial<EventData>) => 
 
 /** The card of this event as it is at this moment, with the first person of the list on it. */
 function LiveCard({ start }: { start: Side }) {
-  const { t, say } = useApp(), { event, people, settings, design, designFor, dataFor, sizeFor } = useEvent(), origin = useOrigin(), [side, setSide] = useState<Side>(start), e = event.data;
+  const { t, say } = useApp(), { event, joining: people, settings, design, designFor, dataFor, sizeFor } = useEvent(), origin = useOrigin(), [side, setSide] = useState<Side>(start), e = event.data;
   const p = people.find(x => x.photo) ?? people[0], look = p ? designFor(p) : design, data = useMemo(() => (p ? dataFor(p) : cardData(samplePerson(e), e, settings, origin)), [p, dataFor, e, settings, origin]), wide = look.w > look.h;
   return (
     <div className="flex flex-col items-center gap-3">

@@ -120,11 +120,11 @@ export const FIELDS: Field[] = [
 /** Details every person has. The committee may rename them but not remove them. */
 export const CORE_FIELDS = FIELDS.map(f => f.key);
 
-export const CARD_SIZES: (CardSize & { label: ReturnType<typeof bi> })[] = [
-  { id: 'id', w: 54, h: 86, r: 3, label: bi('ID card, 54 × 86 mm', 'আইডি কার্ড, ৫৪ × ৮৬ মিমি') },
-  { id: 'badge', w: 70, h: 100, r: 3, label: bi('Event badge, 70 × 100 mm', 'ইভেন্ট ব্যাজ, ৭০ × ১০০ মিমি') },
-  { id: 'large', w: 86, h: 124, r: 4, label: bi('Large badge, 86 × 124 mm', 'বড় ব্যাজ, ৮৬ × ১২৪ মিমি') },
-  { id: 'a6', w: 105, h: 148, r: 4, label: bi('A6, 105 × 148 mm', 'এ৬, ১০৫ × ১৪৮ মিমি') },
+export const CARD_SIZES: (CardSize & { name: ReturnType<typeof bi> })[] = [
+  { id: 'id', w: 54, h: 86, r: 3, name: bi('ID card', 'আইডি কার্ড') },
+  { id: 'badge', w: 70, h: 100, r: 3, name: bi('Event badge', 'ইভেন্ট ব্যাজ') },
+  { id: 'large', w: 86, h: 124, r: 4, name: bi('Large badge', 'বড় ব্যাজ') },
+  { id: 'a6', w: 105, h: 148, r: 4, name: bi('A6', 'এ৬') },
 ];
 
 export const DEFAULT_SETTINGS: Settings = {

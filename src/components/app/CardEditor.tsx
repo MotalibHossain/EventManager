@@ -12,7 +12,7 @@ import { Icon, Menu, MenuItem, Select } from './ui';
 
 /** Editing inside an event: the design for everyone, or with ?person= the card of one person. */
 export function CardEditor() {
-  const { t, say, save, keep, note } = useApp(), ev = useEvent(), { event, people, design, designs, putDesign, dataFor, changePerson } = ev, router = useRouter();
+  const { t, say, save, keep, note } = useApp(), ev = useEvent(), { event, joining: people, design, designs, putDesign, dataFor, changePerson } = ev, router = useRouter();
   const wanted = useSearchParams().get('person'), person = wanted ? people.find(p => p.id === wanted) : undefined, [viewId, setViewId] = useState<string | null>(null);
   const view = person ?? people.find(p => p.id === viewId) ?? people.find(p => p.photo) ?? people[0] ?? samplePerson(event.data);
   const base = (person?.card?.design && designs.find(d => d.id === person.card!.design)) || design, data = useMemo(() => dataFor(view), [dataFor, view]);

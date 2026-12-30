@@ -4,6 +4,7 @@ import { imageUrl } from '@/cards/CardSvg';
 import type { Crop, Photo } from '@/cards/types';
 import { yearInId } from '@/excel/match';
 import { reason, uploadPhoto } from '@/lib/photos';
+import { TAKES } from '@/lib/joining';
 import { digits, mobile, toLatinDigits } from '@/lib/text';
 import type { Field as Detail, Known, Person, PersonData } from '@/lib/types';
 import { useApp } from './app';
@@ -33,6 +34,8 @@ export function PersonForm({ person, onClose, onRemove, onOpen, onView }: { pers
     const next = { ...old, [k]: v };
     // The amount follows the number of persons until someone types a different amount.
     if (k === 'persons' && e.fee && (!old.paid || Number(old.paid) === (Number(old.persons) || 1) * e.fee)) next.paid = String((Number(v) || 1) * e.fee);
+    // Whoever does not take part owes nothing. The amount that was only filled in by itself goes, and comes back.
+    if (k === 'takesPart' && e.fee && !person) { const usual = String((Number(old.persons) || 1) * e.fee); if (v === 'no' && old.paid === usual) next.paid = ''; else if (v !== 'no' && !old.paid) next.paid = usual; }
     // Where the IDs of this list carry the year, it is filled in, and follows the ID until someone types another year.
     if (k === 'member_id' && idYears && (!old.year || old.year === yearOf(old.member_id))) next.year = yearOf(v) ?? old.year ?? '';
     return next;
@@ -66,7 +69,7 @@ export function PersonForm({ person, onClose, onRemove, onOpen, onView }: { pers
     putPeople([done]);
     const name = say({ en: done.data.name || done.data.name_bn || '', bn: done.data.name_bn || done.data.name || '' });
     if (again) { setD(blank); setPhoto(null); setCrop(CENTRE); setSl(''); first.current?.focus(); note(t(`${name} added`, `${name} যোগ হয়েছে`)); return; }
-    note(person ? t(`${name} saved`, `${name}-এর তথ্য সংরক্ষিত`) : t(`${name} added`, `${name} যোগ হয়েছে`), { action: { label: t('View card', 'কার্ড দেখুন'), run: () => onView(done) } });
+    note(person ? t(`${name} saved`, `${name}-এর তথ্য সংরক্ষিত`) : t(`${name} added`, `${name} যোগ হয়েছে`), done.data.takesPart === 'no' ? undefined : { action: { label: t('View card', 'কার্ড দেখুন'), run: () => onView(done) } });
     onClose();
   };
 
@@ -119,6 +122,7 @@ export function PersonForm({ person, onClose, onRemove, onOpen, onView }: { pers
             {main.filter(f => f.key !== 'blood').map(input)}
             <Select className={QUARTER} label={label('blood') || t('Blood group', 'রক্তের গ্রুপ')} value={d.blood ?? ''} onChange={v => set('blood', v)} options={[{ value: '', label: t('Not known', 'জানা নেই') }, ...[...new Set([...BLOOD, d.blood ?? ''])].filter(Boolean).map(b => ({ value: b, label: b }))]} />
             <Select className={`col-span-2 ${HALF}`} label={t('Pass type', 'পাসের ধরন')} value={d.pass ?? ''} onChange={v => set('pass', v)} options={e.passTypes.map(p => ({ value: p.id, label: say(p.label), color: p.color }))} />
+            <Select className={`col-span-2 ${HALF}`} label={t('Status in this event', 'এই অনুষ্ঠানে অবস্থা')} value={d.takesPart === 'no' ? 'no' : 'yes'} onChange={v => set('takesPart', v)} options={[{ value: 'yes', label: say(TAKES.yes), color: '#12805c' }, { value: 'no', label: say(TAKES.no), color: '#9aa7b4' }]} />
             <Stepper className={QUARTER} label={label('persons') || t('Persons', 'মোট জন')} value={d.persons ?? '1'} onChange={v => set('persons', v)} />
             <Field className={QUARTER} label={label('paid') || t('Paid', 'পরিশোধ')}>{id => <div className="relative"><span className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-soft">৳</span><input id={id} className="input !pl-7 tabular-nums" inputMode="numeric" autoComplete="off" value={d.paid ?? ''} title={e.fee ? t(`${e.fee} per person`, `জনপ্রতি ${e.fee}`) : undefined} onChange={x => set('paid', x.target.value)} /></div>}</Field>
           </div>

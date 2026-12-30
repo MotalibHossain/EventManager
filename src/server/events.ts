@@ -22,15 +22,16 @@ const ownDesigns = (c: Member) => c.env.DB.prepare('select data from designs whe
 
 export const home = async (c: Member): Promise<Home> => {
   const [events, designs, space] = await c.env.DB.batch<Record<string, string>>([
-    c.env.DB.prepare(`select e.id, e.design_id, e.created_at, e.updated_at, json_remove(e.data, '$.plan', '$.todo', '$.budget') as data, d.data as design, coalesce(n.people, 0) as people, coalesce(n.made, 0) as made, coalesce(n.printed, 0) as printed
+    c.env.DB.prepare(`select e.id, e.design_id, e.created_at, e.updated_at, json_remove(e.data, '$.plan', '$.todo', '$.budget') as data, d.data as design, coalesce(n.people, 0) as people, coalesce(n.away, 0) as away, coalesce(n.made, 0) as made, coalesce(n.printed, 0) as printed
       from events e left join event_designs d on d.space_id = e.space_id and d.event_id = e.id and d.design_id = e.design_id
-      left join (select event_id, count(*) as people, count(coalesce(made_at, printed_at)) as made, count(printed_at) as printed from people where space_id = ?1 and deleted_at is null group by event_id) n on n.event_id = e.id
+      left join (select event_id, count(*) as people, sum(away) as away, count(case when not away then coalesce(made_at, printed_at) end) as made, count(case when not away then printed_at end) as printed
+        from (select event_id, made_at, printed_at, coalesce(json_extract(data, '$.takesPart'), '') = 'no' as away from people where space_id = ?1 and deleted_at is null) group by event_id) n on n.event_id = e.id
       where e.space_id = ?1 and e.deleted_at is null order by json_extract(e.data, '$.date') desc, e.created_at desc`).bind(c.who.space),
     ownDesigns(c), c.env.DB.prepare('select settings from spaces where id = ?').bind(c.who.space),
   ]);
   // Most events use the same few designs, so each one is sent once.
   const faces: string[] = [], place = (d: string | null) => { if (!d) return -1; const i = faces.indexOf(d); return i < 0 ? faces.push(d) - 1 : i; };
-  const rows = events.results.map(r => `{"id":${json(r.id)},"designId":${json(r.design_id)},"createdAt":${json(r.created_at)},"updatedAt":${json(r.updated_at)},"people":${r.people},"made":${r.made},"printed":${r.printed},"face":${place(r.design)},"data":${r.data}}`);
+  const rows = events.results.map(r => `{"id":${json(r.id)},"designId":${json(r.design_id)},"createdAt":${json(r.created_at)},"updatedAt":${json(r.updated_at)},"people":${r.people},"out":${r.away},"made":${r.made},"printed":${r.printed},"face":${place(r.design)},"data":${r.data}}`);
   return raw(`{"events":[${rows.join(',')}],"faces":[${faces.join(',')}],"designs":[${designs.results.map(d => d.data).join(',')}],"settings":${space.results[0]?.settings ?? '{}'}}`);
 };
 
@@ -225,13 +226,15 @@ export const stampPeople = async (c: Member, eventId: string, ids: string[], wha
 export const renumberPeople = async (c: Member, eventId: string, ids: string[]): Promise<Person[]> =>
   raw(list(await all<{ j: string }>(c.env.DB.prepare(`update people set sl = (select key + 1 from json_each(?1) where value = people.id), updated_at = ?2 where space_id = ?3 and event_id = ?4 and id in (select value from json_each(?1)) returning ${PERSON}`).bind(json(ids), now(), c.who.space, eventId))));
 
+/** Who takes part and who registered online belongs to the event it was said for. */
+const bare = ({ takesPart: _, viaForm: __, ...d }: PersonData): PersonData => d;
 export const copyPeople = async (c: Member, fromEvent: string, toEvent: string): Promise<{ people: Person[]; added: number }> => {
   const db = c.env.DB, rows = await all<{ data: string; photo: string | null; crop: string | null }>(db.prepare(`select data, photo, crop from people where ${inEvent} and deleted_at is null order by sl, created_at`).bind(c.who.space, fromEvent));
   const have = await all<{ data: string }>(db.prepare(`select data from people where ${inEvent} and deleted_at is null`).bind(c.who.space, toEvent)), of = (s: string | null) => s && JSON.parse(s);
   // Whoever is there already is not added again: known by ID or mobile number, or, without both, by name, department and year.
   const signs = (d: PersonData) => [d.member_id && `m${d.member_id}`, d.mobile && `t${d.mobile}`].filter(Boolean), named = (d: PersonData) => `n${[d.name || d.name_bn, d.department, d.year].join('|').toLowerCase()}`;
   const known = new Set(have.flatMap(h => { const d = of(h.data) as PersonData; return [...signs(d), named(d)]; }));
-  const fresh = rows.map(r => ({ data: of(r.data) as PersonData, photo: of(r.photo), crop: of(r.crop) })).filter(({ data: d }) => !(signs(d).length ? signs(d) : [named(d)]).some(x => known.has(x)));
+  const fresh = rows.map(r => ({ data: bare(of(r.data)), photo: of(r.photo), crop: of(r.crop) })).filter(({ data: d }) => !(signs(d).length ? signs(d) : [named(d)]).some(x => known.has(x)));
   const last = await room(c, toEvent, fresh.length), t = now();
   if (fresh.length) await db.batch(parts(fresh.map((r, i) => ({ ...r, id: newId(), sl: last + i + 1, code: newCode() }))).map(p => db.prepare(PEOPLE_IN).bind(c.who.space, toEvent, t, p)));
   return raw(`{"people":${await people(c.env, c.who.space, toEvent)},"added":${fresh.length}}`);
@@ -274,6 +277,6 @@ export const removeLibraryDesign = async (c: Member, id: string) => { await c.en
 // ---- At the gate ----
 
 export const markArrived = async (c: Member, code: string, on: boolean) => {
-  const r = await c.env.DB.prepare(`update people set arrived_at = ${on ? 'coalesce(arrived_at, ?3)' : 'nullif(?3, ?3)'} where code = ?1 and space_id = ?2 and deleted_at is null returning arrived_at`).bind(code, c.who.space, now()).first<{ arrived_at: string | null }>();
+  const r = await c.env.DB.prepare(`update people set arrived_at = ${on ? 'coalesce(arrived_at, ?3)' : 'nullif(?3, ?3)'} where code = ?1 and space_id = ?2 and deleted_at is null and coalesce(json_extract(data, '$.takesPart'), '') <> 'no' returning arrived_at`).bind(code, c.who.space, now()).first<{ arrived_at: string | null }>();
   return (r ?? gone()).arrived_at;
 };

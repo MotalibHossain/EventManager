@@ -4,6 +4,7 @@ import { imageUrl } from '@/cards/CardSvg';
 import { PLANS } from '@/cards/posters';
 import type { Bi, Lang } from '@/cards/types';
 import { writeXlsx } from '@/excel/write';
+import { joins, saysText } from '@/lib/joining';
 import { accountRows, accounts, amountOf, personsOf, type Accounts, type Line } from '@/lib/money';
 import { download, fileName, reason, uploadPhoto } from '@/lib/photos';
 import { lineFor, lookFor, newKey } from '@/lib/plans';
@@ -21,8 +22,9 @@ type Kind = 'in' | 'out';
 
 /** What came in, what went out, what it may cost and who still has to pay. */
 export function Money() {
-  const { t, say, lang } = useApp(), { event, people, money: items, settings, change } = useEvent(), e = event.data, origin = useOrigin();
+  const { t, say, lang } = useApp(), { event, people: everyone, joining: people, money: items, settings, change } = useEvent(), e = event.data, origin = useOrigin();
   const a = useMemo(() => accounts(e, people, items), [e, people, items]), owing = a.fees.filter(x => x.due > 0).length;
+  const aside = useMemo(() => everyone.filter(p => !joins(p) && amountOf(p.data.paid) > 0), [everyone]), asideSum = aside.reduce((n, p) => n + amountOf(p.data.paid), 0);
   const [view, setView] = useState<'list' | 'plan' | 'fees'>('list'), [share, setShare] = useState(false);
   const make = useCallback((l: Lang) => posterData(e, settings, settings.publicUrl || origin, l, { heading: HEADING, rows: accountRows(accounts(e, people, items)) }), [e, settings, origin, people, items]);
   const text = (l: Lang) => asText([`*${sayIn(e.title, l)}*`, sayIn(HEADING, l), sayIn(dateParts(e.date)?.full, l)], accountRows(a), [], l);
@@ -39,6 +41,7 @@ export function Money() {
   return (
     <main className="mx-auto flex max-w-[76rem] flex-col gap-4 px-4 pt-5 pb-16 sm:px-6">
       <Sums a={a} onFees={() => setView('fees')} />
+      {aside.length > 0 && <p className="flex gap-2.5 rounded-lg bg-amber-wash px-3.5 py-2.5 font-medium text-amber"><Icon name="warn" size={18} className="mt-0.5" />{t(`${taka(asideSum).en} was paid by ${aside.length} people who do not take part. It is not counted here. If you keep it, enter it as income.`, `অংশ নিচ্ছেন না এমন ${digits(aside.length).bn} জন ${taka(asideSum).bn} দিয়েছেন। এটি এখানে ধরা হয়নি। টাকাটি রাখলে আয় হিসেবে লিখুন।`)}</p>}
       <div className="flex flex-wrap items-center gap-2.5">
         <Choice fill hideLabel label={t('What to show', 'কী দেখাবে')} value={view} onChange={setView} options={[{ value: 'list', label: t('Income and costs', 'আয় ও খরচ') }, { value: 'plan', label: t('Costing plan', 'বাজেট') }, { value: 'fees', label: t('Fees', 'ফি') + (owing ? ` (${digits(owing)[lang]})` : '') }]} />
         <div className="ml-auto flex gap-2.5 max-sm:w-full max-sm:[&>.btn]:flex-1">
@@ -211,7 +214,7 @@ function Entry({ item, lang, onClose, onRemove }: { item: MoneyItem; lang: Lang;
 // ---- Costing plan ----
 
 function Costing({ a }: { a: Accounts }) {
-  const { t, say, lang, ask, note } = useApp(), { event, people, change, editList } = useEvent(), e = event.data;
+  const { t, say, lang, ask, note } = useApp(), { event, joining: people, change, editList } = useEvent(), e = event.data;
   const outs = a.lines.filter(x => x.line.kind === 'out'), ins = a.lines.filter(x => x.line.kind === 'in'), fair = Math.ceil(a.need / 10) * 10;
   const [heads, setHeads, flush] = useAutosave(e.expected ? String(e.expected) : '', v => change({ expected: amountOf(v) }));
   const add = (kind: Kind) => editList('budget', [{ id: newKey(), kind, label: { ...bi(), [lang]: kind === 'out' ? t('New group', 'নতুন খাত') : t('New income', 'নতুন আয়') }, plan: 0 }]);
@@ -283,13 +286,13 @@ function PlanLine({ x: { line, plan, done, open }, heads }: { x: Line; heads: nu
 // ---- Fees ----
 
 function Fees({ a }: { a: Accounts }) {
-  const { t, say, lang, save, note } = useApp(), { event, people, change, putPeople, designFor } = useEvent(), e = event.data;
+  const { t, say, lang, save, note } = useApp(), { event, joining: people, change, putPeople, designFor } = useEvent(), e = event.data;
   const owing = a.fees.filter(x => x.due > 0), [show, setShow] = useState<'due' | 'all'>(owing.length ? 'due' : 'all'), [find, setFind] = useState('');
   const [fee, setFee, flush] = useAutosave(e.fee ? String(e.fee) : '', v => change({ fee: amountOf(v) }));
   // Some designs print the amount. Those cards have to be printed again after a change, the others not.
   const pay = async (p: Person, amount: number) => { const same = !/"paid"|\{\{\s*paid\s*\}\}/.test(JSON.stringify(designFor(p))), old = p.data.paid ?? ''; const done = await save(patchPeople(event.id, [p.id], { paid: amount ? String(amount) : '' }, same)); if (!done) return; putPeople(done); note(t(`${nameOf(p)}: ${taka(amount).en} paid`, `${nameOf(p)}: ${taka(amount).bn} পরিশোধ`), { action: { label: t('Undo', 'ফিরিয়ে নিন'), run: async () => { const back = await save(patchPeople(event.id, [p.id], { paid: old }, same)); if (back) putPeople(back); } } }); };
   const nameOf = (p: Person) => (lang === 'bn' ? p.data.name_bn || p.data.name : p.data.name || p.data.name_bn) || t('No name', 'নাম নেই');
-  const q = find.trim().toLowerCase(), list = (show === 'due' ? owing : a.fees).filter(x => !q || Object.values(x.p.data).some(v => v?.toLowerCase().includes(q)));
+  const q = find.trim().toLowerCase(), list = (show === 'due' ? owing : a.fees).filter(x => !q || saysText(x.p.data, q));
   const remind = (p: Person, due: number) => {
     const date = dateParts(e.date), say2 = (b?: Bi) => sayIn(b, lang), sum = say2(taka(due)), pay = say2(e.payment);
     const words = lang === 'bn' ? `প্রিয় ${nameOf(p)},\n${say2(e.title)}${date ? ` (${date.plain.bn})` : ''}-এর নিবন্ধন ফি ${sum} এখনো বাকি আছে।${pay ? `\n${pay}` : ''}\nধন্যবাদ, ${say2(e.orgShort)}` : `Dear ${nameOf(p)},\nThe registration fee for ${say2(e.title)}${date ? ` (${date.plain.en})` : ''} is still due: ${sum}.${pay ? `\n${pay}` : ''}\nThank you, ${say2(e.orgShort)}`;

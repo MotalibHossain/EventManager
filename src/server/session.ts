@@ -6,6 +6,8 @@ export type Ctx = {
   env: Env; req: Request; url: URL; who: Who | null;
   /** Headers that go back with the answer, such as the sign-in cookie. */
   out: Headers;
+  /** The organisation that stands in front of the address, when there is one: /iTechEys/i/CODE. */
+  club?: string;
   /** Work that may go on after the answer was sent. */
   later: (work: Promise<unknown>) => void;
 };

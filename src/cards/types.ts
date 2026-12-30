@@ -216,6 +216,8 @@ export type PrintSettings = {
   order: 'pairs' | 'stacks';
   bleed: number;
   gap: number;
+  /** The gap was chosen since cards stand apart, so a 0 is meant. */
+  spaced?: boolean;
   margin: number;
   marks: 'cut' | 'outline' | 'none';
   /** Nudge the backs, in millimetres, for a printer that feeds a little off centre. */
@@ -224,4 +226,4 @@ export type PrintSettings = {
   /** Outline of the slot for a badge clip. */
   punch: boolean;
 };
-export const PRINT_DEFAULTS: PrintSettings = { paper: 'a4', paperW: 210, paperH: 297, sides: 'both', flip: 'long', order: 'pairs', bleed: 2, gap: 0, margin: 6, marks: 'cut', shiftX: 0, shiftY: 0, punch: false };
+export const PRINT_DEFAULTS: PrintSettings = { paper: 'a4', paperW: 210, paperH: 297, sides: 'both', flip: 'long', order: 'pairs', bleed: 2, gap: 4, spaced: true, margin: 6, marks: 'cut', shiftX: 0, shiftY: 0, punch: false };

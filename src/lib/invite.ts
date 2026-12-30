@@ -1,4 +1,5 @@
 import type { Bi, Lang } from '@/cards/types';
+import { pathOf } from './link';
 import { bi, dateParts, digits, mobile, say, timeText } from './text';
 import type { EventData, Person } from './types';
 
@@ -12,12 +13,12 @@ export const INVITE: Bi = bi(
 export const MARKS: [string, Bi][] = [['name', bi('Name', 'নাম')], ['event', bi('Event', 'অনুষ্ঠান')], ['date', bi('Date', 'তারিখ')], ['time', bi('Time', 'সময়')], ['venue', bi('Venue', 'স্থান')], ['link', bi('Link to answer', 'জানানোর লিংক')], ['club', bi('Organisation', 'সংগঠন')]];
 
 export const nameOf = (p: Pick<Person, 'data'>, lang: Lang) => (lang === 'bn' ? p.data.name_bn || p.data.name : p.data.name || p.data.name_bn) || '';
-export const inviteLink = (site: string, p: Pick<Person, 'code'>, lang: Lang) => `${site}/i/${p.code}?l=${lang}`;
+export const inviteLink = (site: string, e: EventData, p: Pick<Person, 'code'>, lang: Lang) => `${site}${pathOf(e, 'i', p.code)}?l=${lang}`;
 
 /** The message for one person. A line whose details are not known yet, such as an empty venue, is left out. */
 export function inviteText(e: EventData, p: Pick<Person, 'data' | 'code'>, lang: Lang, site: string, text = e.invite?.[lang] || INVITE[lang]) {
   const values: Record<string, string> = {
-    name: nameOf(p, lang), event: say(e.title, lang), date: say(dateParts(e.date)?.full, lang).replace(/\u00a0/g, ' '), time: say(timeText(e.time), lang), venue: say(e.venue, lang), link: inviteLink(site, p, lang), club: say(e.org, lang) || say(e.orgShort, lang),
+    name: nameOf(p, lang), event: say(e.title, lang), date: say(dateParts(e.date)?.full, lang).replace(/\u00a0/g, ' '), time: say(timeText(e.time), lang), venue: say(e.venue, lang), link: inviteLink(site, e, p, lang), club: say(e.org, lang) || say(e.orgShort, lang),
   };
   const known = (k: string) => Boolean(values[k]);
   return text.split('\n').flatMap(line => {

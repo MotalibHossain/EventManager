@@ -2,6 +2,12 @@
 
 ## Not released yet
 
+- **The name of the organisation in links and QR codes.** Invitations, cards, the page of an event and the registration form now have addresses such as `/iTechEys/i/CODE`. Links and printed QR codes from before keep working. The preview in WhatsApp shows the logo of the organisation instead of the picture of this website. To replace the first part of the address as well, connect a domain of your own (`DOMAIN` in `.env`).
+- **Registration form.** People → Registration form gives a link with which people put themselves into the list, without an account. The committee chooses what it asks for. This adds the file `migrations/0003_registration.sql`, which `npm run deploy` applies.
+- **Status in the list of people:** participating or not. Whoever does not take part stays in the list, but gets no card and no invitation and is not counted in the money. It can be read from a column of the Excel file, or changed for one or many people in the list.
+- **Card size:** the usual sizes and a custom one stand side by side, in millimetres or inches. Sizes can be typed freely; the same goes for the measures in the print window.
+- **Cards stand apart on the sheet,** 4 mm by default, also in events from before. The gap can be changed under Print → Paper and cutting.
+- `npm test` also finishes on Windows.
 - **Photos together with the Excel file.** After choosing the list, choose the folder with the photos. Each file goes to the person whose ID stands in its name (also mobile number, name or SL), and the list shows every photo before anything is saved. Uploading the same list again with a folder adds only the photos.
 - Photos are saved in small parts and tried again when the connection breaks. What is still missing can be repeated with one button.
 

@@ -16,4 +16,9 @@ Allow: /fonts/
 Allow: /e/
 # The same for the invitation of one person.
 Allow: /i/
+# The registration form of an event, and all of these with the name of the organisation in front.
+Allow: /r/
+Allow: /*/e/
+Allow: /*/i/
+Allow: /*/r/
 Disallow: /

@@ -1,4 +1,5 @@
 import type { Bi } from '@/cards/types';
+import { joins, takesOf } from '@/lib/joining';
 import { BANGLA, bi, findWord, isMobile, mobile, tidyName, toLatinDigits } from '@/lib/text';
 import type { EventData, Field, Person, PersonData, Settings } from '@/lib/types';
 import type { Sheet } from './read';
@@ -27,6 +28,8 @@ const RULES: Rule[] = [
   ['pass', /pass type|category|type of|ধরন/],
   ['photo', /photo|picture|image|ছবি/],
 ];
+/** Says of each person whether they take part. Only when the cells really say yes or no: the same words can stand over a number of guests. */
+const TAKES = /particip|attend|joining|coming|status|অংশ|উপস্থিত|আসবেন|স্ট্যাটাস|অবস্থা/i;
 const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 /** The letters of a name only, so "Md. Al-Karim" and "MD AL KARIM" are the same. */
 const letters = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
@@ -48,7 +51,8 @@ export function understand(sheet: Sheet, fields: Field[]): Read {
   const columns = Array.from({ length: width }, (_, i): Column => {
     const title = (sheet.rows[at]?.[i] ?? '').replace(/\s+/g, ' '), filled = body.filter(r => r[i]).length;
     const own = fields.find(f => f.own && [f.label.en, f.label.bn].some(l => l && plain(l) === plain(title)));
-    let use = own?.key ?? ruleFor(title) ?? (title && filled ? '+' : '');
+    const cells = body.map(r => r[i]).filter(Boolean), takes = TAKES.test(plain(title)) && cells.length > 0 && cells.every(takesOf);
+    let use = own?.key ?? (takes ? 'takesPart' : undefined) ?? ruleFor(title) ?? (title && filled ? '+' : '');
     // Two columns cannot both be the mobile number; the second one is kept as a detail of its own.
     if (use && use !== '+' && taken.has(use)) use = '+';
     taken.add(use);
@@ -64,7 +68,7 @@ function blood(raw: string) {
   return m ? m[1].toUpperCase() + (/^(-|−|–|\(?\s*-|neg)/i.test(m[2]) ? '-' : '+') : raw.trim();
 }
 
-export type Options = { spelling: boolean; names: boolean; guests: 'total' | 'extra' };
+export type Options = { spelling: boolean; names: boolean; guests: 'total' | 'extra'; /** Whether new people take part, when the sheet does not say it. */ joining: 'yes' | 'no' };
 export type Change = { kind: 'department' | 'district' | 'name' | 'mobile'; from: string; to: string };
 export type Entry = { row: number; sl?: number; data: PersonData; match: Person | null; news: string[]; problems: Bi[] };
 export type Checked = { entries: Entry[]; changes: Change[]; empty: number };
@@ -73,8 +77,8 @@ const RUNNING = new RegExp('রানিং|running', 'i');
 
 /** Clean every row and compare it with the people who are already in the event. */
 export function check(read: Read, people: Person[], event: EventData, settings: Settings, o: Options): Checked {
-  const col = (use: string) => read.columns.find(c => c.use === use)?.at, extra = read.columns.filter(c => c.use && !['sl', 'photo'].includes(c.use) && !RULES.some(r => r[0] === c.use));
-  const cols = Object.fromEntries(['member_id', 'sl', 'name', 'name_bn', 'mobile', 'email', 'blood', 'department', 'year', 'district', 'persons', 'paid', 'pass'].map(k => [k, col(k)]));
+  const col = (use: string) => read.columns.find(c => c.use === use)?.at, extra = read.columns.filter(c => c.use && !['sl', 'photo', 'takesPart'].includes(c.use) && !RULES.some(r => r[0] === c.use));
+  const cols = Object.fromEntries(['member_id', 'sl', 'name', 'name_bn', 'mobile', 'email', 'blood', 'department', 'year', 'district', 'persons', 'paid', 'pass', 'takesPart'].map(k => [k, col(k)]));
   const byId = new Map(people.filter(p => p.data.member_id).map(p => [p.data.member_id, p])), byMobile = new Map(people.filter(p => isMobile(p.data.mobile ?? '')).map(p => [p.data.mobile, p]));
   const byName = new Map<string, Set<Person>>(), twins = new Map(people.filter(p => twinKey(p.data)).map(p => [twinKey(p.data), p]));
   for (const p of people) for (const n of [p.data.name, p.data.name_bn]) if (n) byName.set(letters(n), (byName.get(letters(n)) ?? new Set()).add(p));
@@ -119,7 +123,10 @@ export function check(read: Read, people: Person[], event: EventData, settings: 
     const match = (d.member_id && byId.get(d.member_id)) || (d.mobile && byMobile.get(d.mobile)) || named(d);
     // Values the sheet does not give are only filled in for new people, so an update never overwrites a correction.
     if (!match || cols.persons !== undefined) d.persons = String(persons);
-    if (paid || (!match && event.fee)) d.paid = paid || String(persons * event.fee);
+    // Whoever is here already changes only when the sheet says so.
+    const takes = takesOf(get('takesPart')) ?? (match ? null : o.joining);
+    if (takes && (takes === 'no') === (match ? joins(match) : true)) d.takesPart = takes;
+    if (paid || (!match && event.fee && takes !== 'no')) d.paid = paid || String(persons * event.fee);
     if (wanted) d.pass = wanted.id;
     // In a list with member IDs, whoever has none takes part without being a member.
     else if (!match) d.pass = d.member_id ? passId('member') : running ? passId('rover', 'volunteer') : cols.member_id === undefined ? passId('member') : passId('participant');

@@ -1,6 +1,6 @@
 import type { Bi, CardEdit, Crop, Design, Photo } from '@/cards/types';
 import type { Site } from './site';
-import type { BudgetLine, EventData, EventRow, Known, MoneyItem, Person, PersonData, PlanItem, RegForm, Settings, Todo } from './types';
+import type { BudgetLine, EventData, EventRow, Known, MoneyItem, Person, PersonData, PlanItem, FormDesign, RegForm, Settings, Todo } from './types';
 
 // Everything the pages can ask the website to do, in one list. The server keeps to it (src/server/api.ts) and the pages
 // call it (src/client/api.ts), so a mistake between the two is found while building.
@@ -87,7 +87,12 @@ export type Api = {
   markArrived(code: string, on: boolean): string | null;
   // The registration form
   regForm(event: string): RegForm;
-  setRegForm(event: string, change: { on?: boolean; ask?: string[] }): RegForm;
+  setRegForm(event: string, change: { on?: boolean; ask?: string[]; design?: FormDesign }): RegForm;
+  /** The page as visitors would see it, without saving anything. */
+  previewForm(event: string, design: FormDesign, lang: 'en' | 'bn', state: 'open' | 'done'): string;
+  // Short links that were made already: the whole address, and the short one for it
+  shorts(event: string): Record<string, string>;
+  saveShorts(event: string, made: Record<string, string>): Done;
   // Money
   saveMoney(event: string, id: string | null, change: MoneyChange): MoneyItem;
   removeMoney(event: string, id: string, back?: boolean): Done;

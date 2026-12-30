@@ -6,11 +6,12 @@ import { imageUrl } from '@/cards/CardSvg';
 import type { Lang } from '@/cards/types';
 import { INVITE, international, inviteLink, inviteText, MARKS, nameOf, whatsApp } from '@/lib/invite';
 import { saysText } from '@/lib/joining';
-import { pathOf } from '@/lib/link';
+import { SERVICE, wish } from '@/lib/short';
 import { bi, dateParts, digits, say as sayIn, timeText, toLatinDigits } from '@/lib/text';
 import type { Person } from '@/lib/types';
 import { useApp, useAutosave } from './app';
 import { useEvent, useOrigin } from './event';
+import { ManyLinks, useAddress } from './ShortLinks';
 import { Empty, Icon, Menu, MenuItem, Select } from './ui';
 
 const NONE = bi();
@@ -20,21 +21,30 @@ const stateOf = (p: Person): State => p.answer ?? (p.invitedAt ? 'open' : 'new')
 
 /** Everybody gets a message with a link of their own, by WhatsApp or email, and answers there with one tap. */
 export function Invite() {
-  const { langs } = useSite(), { t, say, lang, save, note } = useApp(), { event, joining: people, putPeople, settings, change } = useEvent(), e = event.data, origin = useOrigin(), site = settings.publicUrl || origin, local = /localhost|127\.0\.0\.1/.test(site);
+  const { langs } = useSite(), { t, say, lang, save, note } = useApp(), { event, joining: people, putPeople, settings, change, short } = useEvent(), e = event.data, origin = useOrigin(), site = settings.publicUrl || origin, local = /localhost|127\.0\.0\.1/.test(site);
   const [show, setShow] = useState<State | 'all'>('all'), [find, setFind] = useState(''), [at, setAt] = useState<Lang>(lang), [editing, setEditing] = useState(false);
   const [text, setText, sendText] = useAutosave(e.invite ?? NONE, invite => change({ invite }));
 
   const count = (s: State) => people.filter(p => stateOf(p) === s).length, next = people.find(p => stateOf(p) === 'new'), q = toLatinDigits(find.normalize('NFC').toLowerCase().trim());
   const list = people.filter(p => (show === 'all' || stateOf(p) === show) && (!q || saysText(p.data, q) || String(p.sl) === q));
-  const words = (p: Person) => inviteText(e, p, at, site, text[at] || INVITE[at]), example = next ?? people[0];
-  const subject = sayIn(e.title, at);
+  const address = useAddress(), wishFor = (p: Person) => wish(site, e, 'i', p.code, at), words = (p: Person, link = short.of(wishFor(p).long)) => inviteText(e, p, at, site, text[at] || INVITE[at], link), example = next ?? people[0];
+  const subject = sayIn(e.title, at), coming = (p: Person) => short.on && short.of(wishFor(p).long) === wishFor(p).long;
 
   const mark = async (p: Person, on = true) => { if (Boolean(p.invitedAt) === on && (on || !p.answer)) return; const done = await save(stampPeople(event.id, [p.id], 'invited', on)); if (done) putPeople(done); };
   const copy = async (words: string, done: string) => { await navigator.clipboard.writeText(words); note(done); };
-  const send = (p: Person) => { window.open(whatsApp(p.data.mobile ?? '', words(p)), '_blank', 'noopener'); mark(p); };
-  const forGroup = () => {
+  /** The message with its short link, which is made now when this is the first time. */
+  const ready = async (p: Person, use: (words: string) => unknown) => { const link = await address(wishFor(p)); if (link) { await use(words(p, link)); mark(p); } return Boolean(link); };
+  const send = async (p: Person) => {
+    // Browsers open a new tab only at the moment of the click, so it is opened first and gets its address a second later.
+    const tab = short.on && short.of(wishFor(p).long) === wishFor(p).long ? window.open('about:blank', '_blank') : null;
+    const sent = await ready(p, text => { const to = whatsApp(p.data.mobile ?? '', text); if (tab && !tab.closed) { tab.opener = null; tab.location.replace(to); } else window.open(to, '_blank', 'noopener'); });
+    if (!sent) tab?.close();
+  };
+  const forGroup = async () => {
+    const page = e.page?.on ? await address(wish(site, e, 'e', e.page.code, at)) : '';
+    if (page === null) return null;
     const when = [say2(dateParts(e.date)?.full), say2(timeText(e.time))].filter(Boolean).join(', ');
-    return [at === 'bn' ? `প্রিয় সবাই,\n${subject} অনুষ্ঠানে আপনাদের আন্তরিক আমন্ত্রণ।` : `Dear all,\nyou are warmly invited to ${subject}.`, when, say2(e.venue), e.page?.on ? `${site}${pathOf(e, 'e', e.page.code)}?l=${at}` : '', say2(e.org)].filter(Boolean).join('\n');
+    return [at === 'bn' ? `প্রিয় সবাই,\n${subject} অনুষ্ঠানে আপনাদের আন্তরিক আমন্ত্রণ।` : `Dear all,\nyou are warmly invited to ${subject}.`, when, say2(e.venue), page, say2(e.org)].filter(Boolean).join('\n');
   };
   const say2 = (b?: { en: string; bn: string }) => sayIn(b, at).replace(/\u00a0/g, ' ');
 
@@ -66,15 +76,17 @@ export function Invite() {
           ) : (
             <>
               <p className="hint">{next ? t(`Next is ${nameOf(next, lang)}, who gets this:`, `এবার ${nameOf(next, lang)}, তিনি পাবেন:`) : t(`This is what ${nameOf(example, lang)} gets:`, `${nameOf(example, lang)} যা পাবেন:`)}</p>
-              <p className="rounded-lg border border-line bg-pale px-3.5 py-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line" lang={at}>{words(example)}</p>
+              <p className="rounded-lg border border-line bg-pale px-3.5 py-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line" lang={at}>{words(example, coming(example) ? `${SERVICE}/${wishFor(example).name}` : undefined)}</p>
+              {coming(example) && <p className="hint -mt-1.5">{t('The short link is made when you send.', 'পাঠানোর সময় ছোট লিংকটি তৈরি হয়।')}</p>}
               {next && <button className="btn btn-main" onClick={() => send(next)}><Icon name="whatsapp" /><span className="truncate">{t(`Send to ${nameOf(next, lang)}`, `${nameOf(next, lang)}-কে পাঠান`)}</span></button>}
               <div className="flex flex-wrap gap-1.5">
                 <button className="btn btn-sm" onClick={() => setEditing(true)}><Icon name="edit" />{t('Change the text', 'লেখা বদলান')}</button>
                 <a className="btn btn-sm" href={inviteLink('', e, example, at)} target="_blank" rel="noreferrer"><Icon name="view" />{t('See the page', 'পাতাটি দেখুন')}</a>
-                <button className="btn btn-sm" onClick={() => copy(forGroup(), t('Text for a group copied', 'গ্রুপের জন্য লেখা কপি হয়েছে'))}><Icon name="copy" />{t('Text for a group', 'গ্রুপের জন্য লেখা')}</button>
+                <button className="btn btn-sm" onClick={async () => { const text = await forGroup(); if (text) copy(text, t('Text for a group copied', 'গ্রুপের জন্য লেখা কপি হয়েছে')); }}><Icon name="copy" />{t('Text for a group', 'গ্রুপের জন্য লেখা')}</button>
               </div>
             </>
           )}
+          {!editing && <ManyLinks list={people.filter(p => stateOf(p) === 'new').map(wishFor)} text={n => t(`${n} invitations have no short link yet. You can make them all now, or let each be made when you send it.`, `${n}টি আমন্ত্রণের ছোট লিংক এখনো হয়নি। এখনই সব তৈরি করতে পারেন, অথবা পাঠানোর সময় একটি একটি করে হবে।`)} action={t('Make them now', 'এখনই তৈরি করুন')} />}
           {local && <p className="flex gap-2 rounded-lg bg-amber-wash px-3 py-2 text-[0.92rem] font-medium text-amber"><Icon name="warn" size={17} className="mt-0.5" />{t('The links open on this computer only. For phones, enter the address of the online site in Settings.', 'লিংকগুলো শুধু এই কম্পিউটারে খুলবে। ফোনের জন্য সেটিংসে অনলাইন সাইটের ঠিকানা দিন।')}</p>}
         </div>
       </section>
@@ -88,7 +100,7 @@ export function Invite() {
         </div>
         {!list.length ? <Empty title={q ? t('No matches found', 'কোনো মিল পাওয়া যায়নি') : t('No entries', 'কোনো নাম নেই')}>{q ? <button className="btn" onClick={() => { setFind(''); setShow('all'); }}>{t('Show everyone', 'সবাইকে দেখান')}</button> : null}</Empty> : (
           <ul className="panel divide-y divide-line">
-            {list.map(p => <Row key={p.id} p={p} text={words(p)} subject={subject} onSend={() => send(p)} onMark={on => mark(p, on)} onCopy={() => { copy(words(p), t('Message copied', 'বার্তা কপি হয়েছে')); mark(p); }} link={inviteLink('', e, p, at)} />)}
+            {list.map(p => <Row key={p.id} p={p} withText={use => ready(p, use)} subject={subject} onSend={() => send(p)} onMark={on => mark(p, on)} onCopy={() => ready(p, text => copy(text, t('Message copied', 'বার্তা কপি হয়েছে')))} link={inviteLink('', e, p, at)} />)}
           </ul>
         )}
       </div>
@@ -96,7 +108,7 @@ export function Invite() {
   );
 }
 
-function Row({ p, text, subject, link, onSend, onMark, onCopy }: { p: Person; text: string; subject: string; link: string; onSend: () => void; onMark: (on?: boolean) => void; onCopy: () => void }) {
+function Row({ p, withText, subject, link, onSend, onMark, onCopy }: { p: Person; withText: (use: (text: string) => void) => unknown; subject: string; link: string; onSend: () => void; onMark: (on?: boolean) => void; onCopy: () => void }) {
   const { t, lang } = useApp(), name = nameOf(p, lang) || t('No name', 'নাম নেই'), s = stateOf(p), number = international(p.data.mobile ?? ''), when = useMemo(() => p.invitedAt && dateParts(new Date(Date.parse(p.invitedAt) + 6 * 36e5).toISOString().slice(0, 10)), [p.invitedAt]);
   const look = { new: ['bg-ground text-soft', t('Not invited', 'আমন্ত্রণ বাকি')], open: ['bg-blue-wash text-blue-deep', t('Invited', 'আমন্ত্রিত')], yes: ['bg-green-wash text-green', t('Attending', 'উপস্থিত থাকবেন')], no: ['bg-red-wash text-red', t('Not attending', 'থাকবেন না')] }[s];
   return (
@@ -107,8 +119,8 @@ function Row({ p, text, subject, link, onSend, onMark, onCopy }: { p: Person; te
       <span className="joined justify-self-end max-sm:row-start-1">
         <button type="button" onClick={onSend} aria-label={t(`Invite ${name} on WhatsApp`, `${name}-কে হোয়াটসঅ্যাপে আমন্ত্রণ`)} title={number ? undefined : t('No mobile number: choose the person in WhatsApp', 'মোবাইল নম্বর নেই: হোয়াটসঅ্যাপে মানুষটিকে বেছে নিন')}><Icon name="whatsapp" /><span className="max-sm:sr-only">WhatsApp</span></button>
         <Menu bare name={t('More ways', 'আরও উপায়')} className="" label={<svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden><circle cx="4.5" cy="10" r="1.7" /><circle cx="10" cy="10" r="1.7" /><circle cx="15.5" cy="10" r="1.7" /></svg>}>
-          <MenuItem icon="mail" onClick={() => { location.href = `mailto:${p.data.email ?? ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`; onMark(); }}>{t('Email', 'ইমেইল')}</MenuItem>
-          <MenuItem icon="chat" onClick={() => { location.href = `sms:${number ? `+${number}` : ''}?&body=${encodeURIComponent(text)}`; onMark(); }}>{t('Text message', 'এসএমএস')}</MenuItem>
+          <MenuItem icon="mail" onClick={() => withText(text => { location.href = `mailto:${p.data.email ?? ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`; })}>{t('Email', 'ইমেইল')}</MenuItem>
+          <MenuItem icon="chat" onClick={() => withText(text => { location.href = `sms:${number ? `+${number}` : ''}?&body=${encodeURIComponent(text)}`; })}>{t('Text message', 'এসএমএস')}</MenuItem>
           <MenuItem icon="copy" onClick={onCopy}>{t('Copy the message', 'বার্তা কপি করুন')}</MenuItem>
           <MenuItem icon="view" onClick={() => window.open(link, '_blank', 'noopener')}>{t('See the invitation', 'আমন্ত্রণটি দেখুন')}</MenuItem>
           {p.invitedAt ? <MenuItem icon="close" onClick={() => onMark(false)}>{t('Mark as not invited', 'আমন্ত্রণ বাকি হিসেবে লিখুন')}</MenuItem> : <MenuItem icon="check" onClick={() => onMark()}>{t('Mark as invited', 'আমন্ত্রিত হিসেবে লিখুন')}</MenuItem>}

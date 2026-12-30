@@ -4,14 +4,26 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 import { root } from '../scripts/tools.mjs';
 
-const { outputFiles } = await build({ stdin: { resolveDir: root, contents: ['lib/link', 'lib/measure', 'lib/joining', 'lib/money', 'lib/invite', 'excel/match', 'client/library', 'cards/sheet', 'lib/defaults', 'cards/types'].map(f => `export * from './src/${f}';`).join('\n') }, bundle: true, write: false, format: 'esm', platform: 'node', alias: { '@': `${root}/src` }, logLevel: 'silent', external: ['harfbuzzjs'] });
+const { outputFiles } = await build({ stdin: { resolveDir: root, contents: ['lib/link', 'lib/short', 'lib/measure', 'lib/joining', 'lib/money', 'lib/invite', 'excel/match', 'client/library', 'cards/sheet', 'lib/defaults', 'cards/types'].map(f => `export * from './src/${f}';`).join('\n') }, bundle: true, write: false, format: 'esm', platform: 'node', alias: { '@': `${root}/src` }, logLevel: 'silent', external: ['harfbuzzjs'] });
 const m = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`), bi = (en, bn = '') => ({ en, bn }), org = (en, short = '') => ({ org: bi(en), orgShort: bi(short) });
 
 test('the organisation as a part of a link', () => {
   for (const [o, want] of [[org('iTechEys'), 'iTechEys'], [org('Green Valley Club'), 'Green-Valley-Club'], [org('The Very Long Name of an Alumni Association', 'VLA'), 'VLA'], [org('Café & Club’s'), 'Cafe-Clubs'], [org('', ''), ''], [org('আইটেক'), ''], [org('Events'), 'Events-club'], [org('C'), 'C-club'], [org('../../x'), 'x-club']]) assert.equal(m.clubIn(o), want);
   assert.equal(m.pathOf(org('iTechEys'), 'i', 'abc'), '/iTechEys/i/abc'); assert.equal(m.pathOf(org(''), 'c', 'abc'), '/c/abc');
+  for (const [site, want] of [['https://itecheys.com', '/i/abc'], ['https://events.i-techeys.org', '/i/abc'], ['https://itecheys.example.workers.dev', '/i/abc'], ['https://eventmanager.example.workers.dev', '/iTechEys/i/abc'], ['http://127.0.0.1:8787', '/iTechEys/i/abc']]) assert.equal(m.pathOf(org('iTechEys'), 'i', 'abc', site), want, site);
   assert.deepEqual(m.splitClub('/iTechEys/i/abc/logo'), { club: 'iTechEys', path: '/i/abc/logo' }); for (const p of ['/i/abc', '/e/abc/calendar', '/api/i/x', '/events/c/x', '/a/b/c', '/%2e/i/x', '//i/x']) assert.equal(m.splitClub(p), null, p);
   const e = { ...org('iTechEys'), title: bi('Day'), date: '2027-01-08', time: '10:00', venue: bi('Hall') }; assert.match(m.inviteText(e, { data: { name: 'A' }, code: 'u7xdhF9uAb' }, 'en', 'https://site.example'), /\nhttps:\/\/site\.example\/iTechEys\/i\/u7xdhF9uAb\?l=en\n/);
+});
+
+test('short links carry the organisation and never lose the code', async () => {
+  const site = 'https://eventmanager.example.workers.dev', w = (o, lang) => m.wish(site, o, 'i', 'u7xdhF9uAb', lang);
+  assert.deepEqual(w(org('iTechEys'), 'en'), { long: `${site}/iTechEys/i/u7xdhF9uAb?l=en`, name: 'iTechEys_u7xdhF9uAb' }); assert.equal(w(org('iTechEys'), 'bn').name, 'iTechEys_u7xdhF9uAb_bn'); assert.equal(m.wish(site, org('iTechEys'), 'c', 'u7xdhF9uAb').name, 'iTechEys_u7xdhF9uAb_id'); assert.equal(w(org('আইটেক'), 'en').name, 'u7xdhF9uAb');
+  for (const name of ['Green Valley Alumni Club', 'A-B', 'The Very Long Name of an Association']) for (const l of ['en', 'bn', undefined]) { const { name: n } = w(org(name), l); assert.match(n, /^\w{5,30}$/); assert.ok(n.includes('_u7xdhF9uAb'), n); }
+  const real = globalThis.fetch, asked = [], answers = [{ errorcode: 2 }, { shorturl: 'https://is.gd/Green_Valley_Al_u7xdhF9uAb_x1' }]; globalThis.fetch = async u => { asked.push(new URL(u)); return Response.json(answers.shift()); };
+  try {
+    assert.match(await m.shorten(w(org('Green Valley Club'), 'bn')), /^https:\/\/is\.gd\//); assert.equal(asked.length, 2, 'a taken name is asked for in another way'); for (const u of asked) { assert.match(u.searchParams.get('shorturl'), /^\w{5,30}$/); assert.ok(u.searchParams.get('shorturl').includes('u7xdhF9uAb')); }
+    for (const [a, why] of [[{ errorcode: 3 }, 'often'], [{ errorcode: 1 }, 'refused'], [{ errorcode: 4 }, 'away'], [{ shorturl: 'https://evil.example/x' }, 'away']]) { answers.push(a); await assert.rejects(m.shorten(w(org('iTechEys'), 'en')), x => x.why === why, why); }
+  } finally { globalThis.fetch = real; }
 });
 
 test('measures can be typed in millimetres and inches', () => {

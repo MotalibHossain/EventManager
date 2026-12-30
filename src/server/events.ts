@@ -1,3 +1,4 @@
+import { isShort } from '@/lib/short';
 import { clock, minutes } from '@/lib/plans';
 import type { Bi, Design, Photo } from '@/cards/types';
 import type { Bundle, Home, Lists, MoneyChange, PersonChange } from '@/lib/api';
@@ -273,6 +274,16 @@ export const saveLibraryDesign = async (c: Member, design: Design) => {
 };
 /** An original design goes back to how it came; one the organisation made is removed. Events keep their own copies. */
 export const removeLibraryDesign = async (c: Member, id: string) => { await c.env.DB.prepare('delete from designs where space_id = ? and id = ?').bind(c.who.space, id).run(); };
+
+// ---- Short links ----
+
+export const shorts = async (c: Member, eventId: string): Promise<Record<string, string>> =>
+  Object.fromEntries((await all<{ long: string; url: string }>(c.env.DB.prepare('select long, url from shorts where space_id = ? and event_id = ?').bind(c.who.space, eventId))).map(r => [r.long, r.url]));
+export const saveShorts = async (c: Member, eventId: string, made: Record<string, string>) => {
+  const rows = Object.entries(made ?? {}).filter(([long, url]) => /^https?:\/\/\S{4,400}$/.test(long) && isShort(url)).slice(0, 200);
+  if (rows.length) await c.env.DB.prepare(`insert into shorts (space_id, event_id, long, url, created_at) select ?1, ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?3 from json_each(?4)
+    where exists (select 1 from events where space_id = ?1 and id = ?2) on conflict (space_id, event_id, long) do nothing`).bind(c.who.space, eventId, now(), json(rows)).run();
+};
 
 // ---- At the gate ----
 

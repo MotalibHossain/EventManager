@@ -39,8 +39,8 @@ export const button = (look: keyof typeof LOOK) => `${BUTTON} ${LOOK[look]}`;
 export const LINK = 'mt-3 font-semibold text-sky underline underline-offset-[0.2em]';
 
 /** The dark head of an event: whose it is, what it is, when and where. */
-export const Head = ({ logo, club, before, title, when, venue, children }: { logo: string; club: string; before?: string; title: string; when?: string; venue?: string; children?: React.ReactNode }) => (
-  <header className="bg-ocean pt-6 pb-9.5 text-white [&_:focus-visible]:outline-white">
+export const Head = ({ logo, club, before, title, when, venue, color, children }: { logo: string; /** Instead of the colour of the website. */ color?: string; club: string; before?: string; title: string; when?: string; venue?: string; children?: React.ReactNode }) => (
+  <header style={color ? { background: color } : undefined} className="bg-ocean pt-6 pb-9.5 text-white [&_:focus-visible]:outline-white">
     <div className="wrap">
       <div className="flex items-center gap-3.5"><span className="grid size-14.5 flex-none place-items-center overflow-hidden rounded-full bg-white p-1.5"><img src={logo} alt="" className="size-full object-contain" /></span><p className="leading-tight font-semibold text-mist">{club}</p></div>
       {before && <p className="mt-8 text-[1.1rem] font-semibold text-mist">{before}</p>}

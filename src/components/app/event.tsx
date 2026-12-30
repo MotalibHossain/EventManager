@@ -1,12 +1,13 @@
 import { useRouter } from '@/client/router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { chooseDesign, saveEvent, saveList, savePerson, type PersonChange } from '@/client/api';
+import { chooseDesign, saveEvent, saveList, savePerson, saveShorts, shorts, type PersonChange } from '@/client/api';
 import { CardSvg } from '@/cards/CardSvg';
 import { loadCardFonts } from '@/cards/fonts';
 import { applyEdit, layoutSide } from '@/cards/layout';
 import type { CardData, Design, Side } from '@/cards/types';
 import { cardData } from '@/lib/card-data';
 import { joins } from '@/lib/joining';
+import { NoShort, shorten, wish, type Trouble, type Wish } from '@/lib/short';
 import type { EventBundle, EventData, MoneyItem, Person } from '@/lib/types';
 import { useApp } from './app';
 
@@ -29,6 +30,13 @@ type Event = EventBundle & {
   editList: <K extends 'plan' | 'todo' | 'budget'>(key: K, set: EventData[K], gone?: string[]) => Promise<void>;
   putDesign: (d: Design) => void;
   pickDesign: (id: string) => Promise<void>;
+  /** Short links with the name of the organisation (src/lib/short.ts). */
+  short: {
+    /** Off in the settings, or this website only opens on this computer. */ on: boolean;
+    /** The links made before have arrived. */ ready: boolean;
+    /** The short link when it was made, or the whole address. */ of: (long: string) => string;
+    /** Make what is still missing. Says how many were made, and why it stopped. */ make: (list: Wish[], step?: (done: number) => void, signal?: AbortSignal) => Promise<{ made: Record<string, string>; why?: Trouble }>;
+  };
 };
 const Context = createContext<Event | null>(null);
 export const useEvent = () => useContext(Context)!;
@@ -102,15 +110,30 @@ export function EventProvider({ initial, children }: { initial: EventBundle; chi
     await keep(() => chooseDesign(event.id, d));
   }, [designs, event.id, keep]);
 
+  const site = settings.publicUrl || origin, shortOn = settings.shortLinks !== false && /^https?:/.test(site) && !/\/\/(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(site), [known, setKnown] = useState<Record<string, string> | null>(null), had = useRef<Record<string, string>>({}), asked = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => { if (!shortOn) return; let on = true; asked.current = shorts(event.id).then(r => { if (r.ok) had.current = { ...r.data, ...had.current }; }, () => {}).then(() => { if (on) setKnown(had.current); }); return () => { on = false; }; }, [event.id, shortOn]);
+  const makeShort = useCallback<Event['short']['make']>(async (list, step, signal) => {
+    // First what was made before, so that nothing is made a second time.
+    await asked.current;
+    const left = list.filter(x => !had.current[x.long]), made: Record<string, string> = Object.fromEntries(list.filter(x => had.current[x.long]).map(x => [x.long, had.current[x.long]]));
+    let fresh: Record<string, string> = {}, why: Trouble | undefined, done = 0;
+    const keepNow = async () => { const part = fresh; fresh = {}; if (!Object.keys(part).length) return; had.current = { ...had.current, ...part }; setKnown(had.current); await keep(() => saveShorts(event.id, part)); };
+    // The service allows five questions at a time; three leave room for a second window.
+    await Promise.all([0, 1, 2].map(async () => { for (let x; !why && !signal?.aborted && (x = left.shift());) { try { made[x.long] = fresh[x.long] = await shorten(x); step?.(++done); } catch (e) { why = e instanceof NoShort ? e.why : 'away'; } if (Object.keys(fresh).length >= 20) await keepNow(); } }));
+    await keepNow();
+    return { made, why };
+  }, [event.id, keep]);
+  const short = useMemo<Event['short']>(() => ({ on: shortOn, ready: Boolean(known), of: long => (shortOn && known?.[long]) || long, make: makeShort }), [shortOn, known, makeShort]);
+
   const value = useMemo<Event>(() => {
     const data = event.data, design = designs.find(d => d.id === event.designId) ?? designs[0];
     return {
-      ...bundle, joining: bundle.people.filter(joins), design, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign,
+      ...bundle, joining: bundle.people.filter(joins), design, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign, short,
       designFor: p => { const d = (p.card?.design && designs.find(x => x.id === p.card!.design)) || design; return applyEdit(d, p.card?.parts?.[d.id]); },
-      dataFor: p => cardData(p, data, settings, settings.publicUrl || origin),
+      dataFor: p => cardData(p, data, settings, site, short.of(wish(site, data, 'c', p.code).long)),
       sizeFor: d => { const { w, h, r } = data.size, [short, long] = [Math.min(w, h), Math.max(w, h)]; return d.w > d.h ? { w: long, h: short, r, top: data.top } : { w: short, h: long, r, top: data.top }; },
     };
-  }, [bundle, event, designs, settings, origin, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign]);
+  }, [bundle, event, designs, settings, site, short, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign]);
   return <Context value={value}>{children}</Context>;
 }
 

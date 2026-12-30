@@ -23,8 +23,8 @@ function both(value: string, lists: Word[]): Bi {
 }
 
 /** Everything a card may print about a person and the event. The key is what is written between {{ }}. */
-export function cardData(p: Person, e: EventData, s: Settings, site: string): CardData {
-  const d = p.data, link = site + pathOf(e, 'c', p.code), date = dateParts(e.date), pass = e.passTypes.find(t => t.id === d.pass) ?? e.passTypes[0];
+export function cardData(p: Person, e: EventData, s: Settings, site: string, link = site + pathOf(e, 'c', p.code, site)): CardData {
+  const d = p.data, date = dateParts(e.date), pass = e.passTypes.find(t => t.id === d.pass) ?? e.passTypes[0];
   const [latin, bangla] = [d.name && !BANGLA.test(d.name) ? d.name : '', d.name_bn || (BANGLA.test(d.name ?? '') ? d.name : '')];
   const values: Record<string, Bi> = {
     name: bi(latin || bangla, bangla || latin),

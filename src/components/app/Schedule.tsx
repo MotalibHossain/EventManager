@@ -4,13 +4,14 @@ import { PLANS } from '@/cards/posters';
 import type { Bi, Lang } from '@/cards/types';
 import { dayName, planRows } from '@/lib/card-text';
 import { clock, goingOn, inOrder, lookFor, minutes, newKey, nextTime, planFrom, READY, readyFor, readyTasks } from '@/lib/plans';
-import { pathOf } from '@/lib/link';
+import { wish, type Wish } from '@/lib/short';
 import { posterData } from '@/lib/poster-data';
 import { asText, bi, dateParts, digits, say as sayIn, timeText, typedOver } from '@/lib/text';
 import type { PlanItem, Todo } from '@/lib/types';
 import { useApp, useAutosave } from './app';
 import { useEvent, useNow, useOrigin } from './event';
 import { Poster, ShareWindow } from './Share';
+import { SharedNote, useShared } from './ShortLinks';
 import { BiField, Choice, Empty, Icon, IconButton, Line, Menu, MenuItem, Select, TextField, Tick } from './ui';
 
 const HEADING = bi('Programme of the day', 'অনুষ্ঠানসূচি'), POST = { w: 108, h: 135 };
@@ -20,11 +21,11 @@ const typed = (text: string, lang: Lang, old = bi()): Bi => KNOWN.find(k => k[la
 
 /** The programme of the day and the to-do list of the committee. */
 export function Schedule() {
-  const { t, say, lang } = useApp(), { event, editList, settings } = useEvent(), e = event.data, origin = useOrigin();
+  const { t, say, lang } = useApp(), { event, editList, settings, short } = useEvent(), e = event.data, origin = useOrigin();
   const [view, setView] = useState<'plan' | 'todo'>('plan'), [share, setShare] = useState(false), [more, setMore] = useState(0);
   const plan = useMemo(() => inOrder(e.plan), [e.plan]), last = Math.max(0, ...plan.map(x => x.day)) + more, open = e.todo.filter(x => !x.done).length;
-  const link = e.page.on && e.page.code ? (settings.publicUrl || origin) + pathOf(e, 'e', e.page.code) : '';
-  const make = useCallback((l: Lang) => posterData(e, settings, settings.publicUrl || origin, l, { heading: HEADING, rows: planRows(e), page: link }), [e, settings, origin, link]);
+  const pageOf = useCallback((l: Lang) => (e.page.on && e.page.code ? wish(settings.publicUrl || origin, e, 'e', e.page.code, l) : null), [e, settings, origin]), link = useCallback((l: Lang) => { const w = pageOf(l); return w ? short.of(w.long) : ''; }, [pageOf, short]);
+  const make = useCallback((l: Lang) => posterData(e, settings, settings.publicUrl || origin, l, { heading: HEADING, rows: planRows(e), page: link(l) }), [e, settings, origin, link]);
   const shift = (by: number) => editList('plan', plan.filter(x => x.at).map(x => ({ ...x, at: clock(minutes(x.at)! + by) })));
   const first = plan.find(x => x.day === 0 && x.at), off = first && e.time ? minutes(e.time)! - minutes(first.at)! : 0;
   const now = goingOn(plan, e.date, useNow());
@@ -79,20 +80,21 @@ export function Schedule() {
           )}
         </div>
       )}
-      {share && <ShareProgramme look={look} make={make} link={link} onClose={() => setShare(false)} />}
+      {share && <ShareProgramme look={look} make={make} link={link} wishes={[pageOf('en'), pageOf('bn')].filter(x => x !== null)} onClose={() => setShare(false)} />}
     </main>
   );
 }
 
-function ShareProgramme({ look, make, link, onClose }: { look: string; make: (l: Lang) => ReturnType<typeof posterData>; link: string; onClose: () => void }) {
-  const { t, say, note, save } = useApp(), { event, change } = useEvent(), e = event.data, [turning, setTurning] = useState<boolean | null>(null);
+function ShareProgramme({ look, make, link: linkIn, wishes, onClose }: { look: string; make: (l: Lang) => ReturnType<typeof posterData>; link: (l: Lang) => string; wishes: Wish[]; onClose: () => void }) {
+  const { t, say, lang, note, save } = useApp(), link = linkIn(lang), state = useShared(wishes), { event, change } = useEvent(), e = event.data, [turning, setTurning] = useState<boolean | null>(null);
   const text = (l: Lang) => asText([`*${sayIn(e.title, l)}*`, [sayIn(dateParts(e.date)?.full, l), sayIn(timeText(e.time), l)].filter(Boolean).join(', '), sayIn(e.venue, l)], planRows(e), [e.contact && `${l === 'bn' ? 'যোগাযোগ' : 'Contact'}: ${digits(e.contact)[l]}`], l);
   const turn = async (on: boolean) => { setTurning(on); const page = await save(sharePage(event.id, on)); if (page) change({ page }); setTurning(null); };
   return (
-    <ShareWindow title={t('Share the programme', 'অনুষ্ঠানসূচি পাঠান')} name={`${say(e.title)} - ${t('programme', 'অনুষ্ঠানসূচি')}`} looks={PLANS} look={look} onLook={id => change({ look: id })} make={make} text={text} link={link} onClose={onClose} extra={
+    <ShareWindow title={t('Share the programme', 'অনুষ্ঠানসূচি পাঠান')} name={`${say(e.title)} - ${t('programme', 'অনুষ্ঠানসূচি')}`} looks={PLANS} look={look} onLook={id => change({ look: id })} make={make} text={text} link={linkIn} onClose={onClose} extra={
       <div className="flex flex-col gap-2 rounded-xl bg-blue-wash p-3.5">
         <Tick label={t('Page for members', 'সদস্যদের জন্য পাতা')} hint={t('Anyone with the link can view the programme. Member details are not shown.', 'লিংক থাকলে যে কেউ সূচি দেখতে পারেন। সদস্যদের তথ্য দেখা যায় না।')} checked={turning ?? e.page.on} onChange={turn} />
         {link && <div className="flex items-center gap-2"><input className="input input-sm" readOnly value={link} aria-label={t('Link', 'লিংক')} onFocus={x => x.target.select()} /><IconButton icon="copy" tone="soft" label={t('Copy link', 'লিংক কপি')} onClick={async () => { await navigator.clipboard.writeText(link); note(t('Link copied', 'লিংক কপি হয়েছে')); }} /></div>}
+        <SharedNote of={state} />
         {link && /\/\/(localhost|127\.|192\.168\.|10\.)/.test(link) && <p className="hint">{t('The link works for others once the site is online.', 'সাইট অনলাইনে গেলে লিংকটি অন্যদের জন্য কাজ করবে।')}</p>}
       </div>
     } />

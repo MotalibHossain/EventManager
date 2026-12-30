@@ -69,7 +69,7 @@ export function shownOf(e: EventData, { lang, t }: Scene, at: string) {
 export async function memberPage(c: Ctx, code: string) {
   const [s, found] = await Promise.all([scene(c), shared(c, code)]), { lang, t } = s;
   if (!found) return lost(c, s, t('This page is not available', 'পাতাটি এখন পাওয়া যাচ্ছে না'), t('The organisers may have closed it. Please ask them for a current link.', 'আয়োজকরা পাতাটি বন্ধ করে থাকতে পারেন। অনুগ্রহ করে তাঁদের কাছে বর্তমান লিংকটি চেয়ে নিন।'));
-  const { e } = found, at = pathOf(e, 'e', code), other = away(c, e, at);
+  const { e } = found, at = pathOf(e, 'e', code, c.url.origin), other = away(c, e, at);
   if (other) return other;
   const items = inOrder(e.plan).filter(x => !x.hide && (x.title.en || x.title.bn)), now = goingOn(items, e.date, new Date(Date.now() + HERE).toISOString());
   const days = [...new Set(items.map(x => x.day))].map(day => ({ name: say(dayName(e.date, day), lang), rows: items.filter(x => x.day === day).map(x => ({ id: x.id, time: say(timeText(x.at), lang), title: say(x.title, lang), place: say(x.place, lang), now: x.id === now })) }));
@@ -81,8 +81,12 @@ export async function logo(c: Ctx, code: string, of: 'event' | 'person' | 'form'
   const found = await (of === 'person' ? invited(c, code) : of === 'form' ? formOf(c.env, code) : shared(c, code)), id = found?.e.logo?.id;
   const f = id && (await c.env.DB.prepare('select mime, coalesce(thumb, data) as data from files where space_id = ? and id = ?').bind(found!.space, id).first<{ mime: string; data: string }>());
   if (f) return picture(f.data, f.mime, 'public, max-age=600');
-  const name = found ? say(found.e.orgShort, 'en') || say(found.e.org, 'en') : '', letters = [...(/^[A-Z0-9]{2,5}$/.test(name) ? name : name.split(/\s+/).slice(0, 2).map(w => [...w][0] ?? '').join(''))].slice(0, 5).join('');
-  return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#0B3C6F"/><text x="50" y="50" dy=".36em" text-anchor="middle" font-family="Plus Jakarta Sans,Segoe UI,Arial,sans-serif" font-weight="700" font-size="${letters.length > 3 ? 26 : 38}" fill="#fff">${letters.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`)}</text></svg>`, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=600' } });
+  return new Response(initials(found?.e), { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=600' } });
+}
+/** Letters in a circle, while there is no logo. */
+export function initials(e?: Pick<EventData, 'org' | 'orgShort'>) {
+  const name = e ? say(e.orgShort, 'en') || say(e.org, 'en') : '', letters = [...(/^[A-Z0-9]{2,5}$/.test(name) ? name : name.split(/\s+/).slice(0, 2).map(w => [...w][0] ?? '').join(''))].slice(0, 5).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#0B3C6F"/><text x="50" y="50" dy=".36em" text-anchor="middle" font-family="Plus Jakarta Sans,Segoe UI,Arial,sans-serif" font-weight="700" font-size="${letters.length > 3 ? 26 : 38}" fill="#fff">${letters.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`)}</text></svg>`;
 }
 
 const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
@@ -116,7 +120,7 @@ export async function calendar(c: Ctx, code: string, person = false) {
 export async function invitation(c: Ctx, code: string) {
   const [s, found] = await Promise.all([scene(c), invited(c, code)]), { lang, t } = s;
   if (!found) return lost(c, s, t('This invitation could not be found', 'আমন্ত্রণটি পাওয়া যায়নি'), t('The address may be incomplete. Please ask the organisers for a new link.', 'লিংকটি অসম্পূর্ণ হতে পারে। অনুগ্রহ করে আয়োজকদের কাছে নতুন লিংক চেয়ে নিন।'));
-  const { e, person } = found, over = isOver(e), at = pathOf(e, 'i', code), other = away(c, e, at);
+  const { e, person } = found, over = isOver(e), at = pathOf(e, 'i', code, c.url.origin), other = away(c, e, at);
   if (other) return other;
   if (c.req.method === 'POST') {
     if (!fromHere(c)) return new Response('Not allowed', { status: 403 });
@@ -124,7 +128,7 @@ export async function invitation(c: Ctx, code: string) {
     if (!over && (answer === 'yes' || answer === 'no' || answer === '')) await c.env.DB.prepare('update people set answer = ?, answered_at = ? where code = ? and space_id = ?').bind(answer || null, answer ? new Date().toISOString() : null, code, found.space).run();
     return new Response(null, { status: 303, headers: { location: `${at}?l=${lang}` } });
   }
-  const plan = e.page?.on && e.plan.some(x => !x.hide) ? `${pathOf(e, 'e', e.page.code)}?l=${lang}` : '';
+  const plan = e.page?.on && e.plan.some(x => !x.hide) ? `${pathOf(e, 'e', e.page.code, c.url.origin)}?l=${lang}` : '';
   return page(<InvitationPage {...s} {...shownOf(e, s, at)} name={say(bi(person.name, person.name_bn), lang)} answer={found.answer === 'yes' || found.answer === 'no' ? found.answer : null} over={over} plan={plan} origin={c.url.origin} />);
 }
 
@@ -143,7 +147,7 @@ export async function card(c: Ctx, code: string) {
     where p.code = ? and p.deleted_at is null and e.deleted_at is null order by p.space_id = ? desc, p.updated_at desc limit 1`).bind(code, c.who?.space ?? '').first<Found>() : null;
   const s = await scene(c), { lang, t } = s;
   if (!r || !joins({ data: JSON.parse(r.data) })) return lost(c, s, t('This card could not be verified', 'কার্ডটি যাচাই করা যায়নি'), t('It may have been withdrawn. Please ask at the registration desk.', 'কার্ডটি বাতিল হয়ে থাকতে পারে। অনুগ্রহ করে নিবন্ধন ডেস্কে যোগাযোগ করুন।'));
-  const d = JSON.parse(r.data) as PersonData, e = JSON.parse(r.event) as EventData, other = away(c, e, pathOf(e, 'c', code)), pass = e.passTypes?.find(p => p.id === d.pass) ?? e.passTypes?.[0], date = dateParts(e.date), back = color(pass?.color, '#0B3C6F');
+  const d = JSON.parse(r.data) as PersonData, e = JSON.parse(r.event) as EventData, other = away(c, e, pathOf(e, 'c', code, c.url.origin)), pass = e.passTypes?.find(p => p.id === d.pass) ?? e.passTypes?.[0], date = dateParts(e.date), back = color(pass?.color, '#0B3C6F');
   if (other) return other;
   const facts: [string, string][] = [[t('SL', 'ক্রম'), digits(r.sl)[lang]], [t('ID', 'আইডি'), d.member_id ? digits(d.member_id)[lang] : '–'], [t('Persons', 'মোট জন'), digits(d.persons || '1')[lang]], [t('Paid', 'পরিশোধ'), d.paid ? '৳' + digits(d.paid)[lang] : '–']];
   const arrived = r.arrived_at && say(timeText(new Date(Date.parse(r.arrived_at) + HERE).toISOString().slice(11, 16)), lang);

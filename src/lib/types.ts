@@ -3,7 +3,7 @@ import type { Bi, CardEdit, CardLang, Crop, Design, Photo, PrintSettings } from 
 /** A word with its spelling in both languages, and other spellings people type for it. */
 export type Word = Bi & { also?: string[] };
 export type PassType = { id: string; label: Bi; color: string; /** People with this pass pay no fee. */ free?: boolean };
-export type Field = { key: string; label: Bi; /** Shown as a column in the list of people. */ list: boolean; /** Added by the committee, so it may be removed. */ own?: boolean };
+export type Field = { key: string; label: Bi; /** Shown as a column in the list of people. */ list: boolean; /** Added by the committee, so it may be removed. */ own?: boolean; /** Made while designing the registration form. */ form?: boolean };
 export type Signer = { name: Bi; title: Bi; file: Photo | null };
 export type CardSize = { id: string; w: number; h: number; r: number; /** What the committee measures in. The numbers themselves are always millimetres. */ unit?: 'mm' | 'in' };
 
@@ -26,6 +26,8 @@ export type Shared = {
 export type Settings = Shared & {
   /** Address of this website for the QR codes. Empty means the address it is opened at. */
   publicUrl: string;
+  /** Send short links of is.gd with the name of the organisation. On, unless it was turned off. */
+  shortLinks?: boolean;
   departments: Word[];
   districts: Word[];
   words: Word[];
@@ -93,8 +95,15 @@ export type Person = {
   updatedAt: string;
 };
 
-/** The registration form of an event. `ask`: the details it asks for besides name and mobile. */
-export type RegForm = { code: string; on: boolean; ask: string[] };
+export type FormKind = 'text' | 'long' | 'number' | 'date' | 'choice' | 'many' | 'tick' | /** Only words, nothing to fill in. */ 'note';
+/** One box of the registration form. `key` is the detail it fills in. An empty label = the name of that detail. */
+export type FormItem = { key: string; kind: FormKind; label: Bi; hint: Bi; must: boolean; options: Bi[] };
+export type FormDesign = {
+  title: Bi; intro: Bi; button: Bi; /** Shown after sending: one line, and what follows. */ thanks: Bi; after: Bi; color: string; items: FormItem[];
+  /** The last day, or empty. */ until: string; /** As many registrations as there are places, 0 = no limit. */ most: number; /** Offer to register another person. */ again: boolean; /** Show the fee and how to pay. */ pay: boolean; /** The committee looks at each registration before the person takes part. */ check: boolean;
+};
+/** The registration form of an event. `ask`: the details it asks for besides name and mobile, while there is no design. */
+export type RegForm = { code: string; on: boolean; ask: string[]; design: FormDesign | null };
 
 export type User = { id: string; name: string; email: string; role: 'admin' | 'editor' };
 

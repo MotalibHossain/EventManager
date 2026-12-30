@@ -5,7 +5,7 @@ import { bi, design, event, png, website } from './helper.mjs';
 // Two clubs use the same website. Whatever one of them asks for, it must never see or change anything of the other.
 
 let site, a, b, ev, person, money, photo, before_;
-const all = () => Object.fromEntries(['spaces', 'events', 'people', 'payments', 'event_designs', 'designs', 'files', 'forms'].map(t => [t, site.sql(`select * from ${t} where ${t === 'spaces' ? 'id' : 'space_id'} = ? order by 1, 2, 3`, a.space).map(r => ({ ...r }))]));
+const all = () => Object.fromEntries(['spaces', 'events', 'people', 'payments', 'event_designs', 'designs', 'files', 'forms', 'shorts'].map(t => [t, site.sql(`select * from ${t} where ${t === 'spaces' ? 'id' : 'space_id'} = ? order by 1, 2, 3`, a.space).map(r => ({ ...r }))]));
 
 before(async () => {
   site = await website();
@@ -17,7 +17,7 @@ before(async () => {
   money = await a.call('saveMoney', ev, null, { kind: 'out', what: 'Secret cost', amount: 10, line: 'other', date: '2027-01-01', paid: true });
   await a.call('saveLibraryDesign', design('own-1', 'Secret design')); await a.call('saveSettings', { greeting: bi('Secret greeting') });
   await a.call('saveList', ev, 'plan', [{ id: 'p1', day: 0, at: '10:00', title: bi('Secret plan'), place: bi(), by: '' }]);
-  await a.call('setRegForm', ev, { on: true, ask: ['member_id'] });
+  await a.call('setRegForm', ev, { on: true, ask: ['member_id'] }); await a.call('saveShorts', ev, { 'https://site.example/x/i/abc': 'https://is.gd/Club_abcdef' });
   before_ = await all();
 });
 after(() => site.stop());
@@ -32,7 +32,7 @@ test('club B gets nothing of club A, whatever it asks', async () => {
     ['stampPeople', ev, [person.id], 'arrived'], ['stampPeople', mine, [person.id], 'made'], ['renumberPeople', ev, [person.id]], ['copyPeople', ev, mine], ['copyPeople', mine, ev], ['markArrived', person.code, true],
     ['saveMoney', ev, money.id, { amount: 1 }], ['saveMoney', mine, money.id, { amount: 1 }], ['saveMoney', ev, null, { what: 'x', amount: 1 }], ['removeMoney', ev, money.id], ['removeMoney', mine, money.id],
     ['chooseDesign', ev, design('x')], ['saveEventDesign', ev, design('desk', 'Taken')], ['removeLibraryDesign', 'own-1'],
-    ['regForm', ev], ['setRegForm', ev, { on: true, ask: ['paid'] }],
+    ['regForm', ev], ['setRegForm', ev, { on: true, ask: ['paid'] }], ['shorts', ev], ['saveShorts', ev, { 'https://site.example/y': 'https://is.gd/Other_abc' }], ['previewForm', ev, { items: [] }, 'en', 'open'],
     ['backupHead'], ['backupRows', 'events', ''], ['backupRows', 'people', ''], ['backupRows', 'payments', ''], ['backupRows', 'designs', ''], ['backupRows', 'event_designs', ''], ['listTeam'],
   ];
   for (const [f, ...args] of tries) { const r = await b.ask(f, ...args); seen.push([f, r]); assert.doesNotMatch(JSON.stringify(r), /Secret|01700000000|a@example\.com|Club A/, `${f} told something`); }

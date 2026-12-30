@@ -28,7 +28,7 @@ export const {
   listTeam, addMate, removeMate, mateAccess,
   home, bundle, mySettings, saveSettings, roomOf, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames,
   savePerson, knownPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople,
-  regForm, setRegForm, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign,
+  regForm, setRegForm, previewForm, shorts, saveShorts, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign,
   backupHead, backupRows, restoreRows, restoreSettings,
   adminHome, adminPause, adminLink, adminRemove, adminRoom, adminSignups, adminMailTest, saveSite,
 } = api;

@@ -39,7 +39,7 @@ test('whoever does not take part has no card and no invitation, and is not count
 });
 
 test('the form is closed at first, asks what the committee chose, and keeps its address', async () => {
-  const first = await v.call('regForm', id); assert.deepEqual(first, { code: '', on: false, ask: ['member_id', 'department', 'persons'] });
+  const first = await v.call('regForm', id); assert.deepEqual(first, { code: '', on: false, ask: ['member_id', 'department', 'persons'], design: null });
   const f = await v.call('setRegForm', id, { on: true, ask: ['member_id', 'persons', 'shirt', 'paid', 'made_up'] }); assert.match(f.code, /^\w{10}$/);
   const r = await site.visitor().fetch(`/iTechEys/r/${f.code}?l=en`), html = await r.text(); assert.equal(r.status, 200);
   assert.match(html, /name="name"/); assert.match(html, /name="mobile"/); assert.match(html, /name="shirt"/); assert.match(html, /৳500/); assert.match(html, /bKash 01800000000/); assert.doesNotMatch(html, /name="paid"|name="department"|made_up|Link Person|01700000001/); assert.match(r.headers.get('x-robots-tag'), /noindex/); assert.match(r.headers.get('content-security-policy'), /form-action 'self'/);
@@ -74,6 +74,41 @@ test('what is not right is asked again, and nothing gets through that should not
   assert.equal((await people()).length, n);
   await send(code, { name: 'Line\u202e\nBreak', mobile: '01733333334', persons: '900', shirt: 'y'.repeat(500) }); const p = (await people()).find(x => x.data.mobile === '01733333334'); assert.deepEqual([p.data.name, p.data.persons, p.data.shirt.length], ['Line Break', '20', 120]);
   assert.equal((await site.visitor().fetch(`/r/${code}`, { method: 'PUT' })).status, 405);
+});
+
+test('the committee designs the form: boxes, texts and what may be answered', async () => {
+  const e = await v.call('createEvent', event({ date: '2099-02-06', org: bi('iTechEys'), fields: [...FIELDS, { key: 'food', label: bi('Food'), list: false, own: true, form: true }, { key: 'games', label: bi('Games'), list: false, own: true }, { key: 'age', label: bi('Age'), list: false, own: true }, { key: 'ok', label: bi('Rules'), list: false, own: true }] }));
+  const box = (key, kind, more = {}) => ({ key, kind, label: bi(), hint: bi(), must: false, options: [], ...more });
+  const design = { title: bi('Join <us>'), intro: bi('Welcome all'), button: bi('Count me in'), thanks: bi('See you there!'), after: bi('Bring a friend'), color: '#0f766e', until: '', most: 0, again: false, pay: false, check: false, extra: 'x',
+    items: [box('mobile', 'text'), box('name', 'text', { label: bi('Full name', 'পুরো নাম') }), box('food', 'choice', { must: true, options: [bi('Fish', 'মাছ'), bi('Rice', 'ভাত')] }), box('games', 'many', { options: [bi('Quiz'), bi('Chess')] }), box('age', 'number'), box('ok', 'tick', { must: true }), box('info', 'note', { hint: bi('Read this') }), box('gone', 'text'), box('paid', 'text'), box('takesPart', 'text'), box('__proto__', 'text')] };
+  const f = await v.call('setRegForm', e, { on: true, design }); assert.deepEqual(f.design.items.map(x => x.key), ['mobile', 'name', 'food', 'games', 'age', 'ok', 'info', 'gone']); assert.ok(!('extra' in f.design)); assert.deepEqual((await v.call('regForm', e)).design, f.design);
+  const html = await (await site.visitor().fetch(`/iTechEys/r/${f.code}?l=en`)).text(); for (const x of [/Join &lt;us&gt;/, /Welcome all/, /Count me in/, /Full name/, /background:#0f766e/, /Read this/, /value="Fish"/]) assert.match(html, x); assert.doesNotMatch(html, /name="(gone|paid|takesPart|info)"|৳500/); assert.ok(html.indexOf('name="mobile"') < html.indexOf('name="name"'));
+  assert.match(await (await site.visitor().fetch(`/iTechEys/r/${f.code}?l=bn`)).text(), /মাছ/);
+  const all = { name: 'Design Guest', mobile: '01766666661', food: 'Fish', ok: 'yes' };
+  for (const [k, bad] of [['food', ''], ['food', 'Stone'], ['ok', ''], ['age', 'old']]) assert.equal((await send(f.code, { ...all, [k]: bad })).status, 400, `${k}=${bad}`);
+  assert.equal((await people(e)).length, 0);
+  const r = await site.visitor().fetch(`/iTechEys/r/${f.code}?l=en`, { method: 'POST', body: new URLSearchParams([...Object.entries(all), ['games', 'Quiz'], ['games', 'Chess'], ['games', 'Poker'], ['age', '২৫'], ['gone', 'x']]) }); assert.equal(r.status, 303);
+  const [p] = await people(e); assert.deepEqual(p.data, { name: 'Design Guest', mobile: '01766666661', food: 'Fish', games: 'Quiz, Chess', age: '25', ok: 'Yes', persons: '1', pass: 'member', viaForm: 'yes' });
+  const done = await (await site.visitor().fetch(r.headers.get('location'))).text(); assert.match(done, /See you there!/); assert.match(done, /Bring a friend/); assert.doesNotMatch(done, /Register another/);
+  // The preview shows a draft and saves nothing.
+  const seen = await v.call('previewForm', e, { ...design, title: bi('Only a draft') }, 'en', 'open'); assert.match(seen, /Only a draft/); assert.equal((await v.call('regForm', e)).design.title.en, 'Join <us>'); await v.refused('previewForm', /removed/, 'nothing', design, 'en', 'open');
+  assert.equal((await v.call('setRegForm', e, { on: false })).design.title.en, 'Join <us>', 'closing keeps the design');
+});
+
+test('the settings of the form: last day, number of places, and looking at each one first', async () => {
+  const e = await v.call('createEvent', event({ date: '2099-02-06', org: bi('iTechEys'), fields: FIELDS })), set = more => v.call('setRegForm', e, { on: true, design: { items: [], ...more } }), { code } = await set({ most: 3 });
+  const got = await Promise.all([1, 2, 3, 4, 5, 6].map(i => send(code, { name: `Place ${'abcdefg'[i]}x`, mobile: `0176666667${i}` }))); assert.equal(got.filter(r => r.status === 303).length, 3); assert.equal((await people(e)).length, 3, 'no more than there are places');
+  assert.match(await (await site.visitor().fetch(`/r/${code}?l=en`)).text(), /The list is full/);
+  await v.call('patchPeople', e, [(await people(e))[0].id], { takesPart: 'no' }, true); assert.equal((await send(code, { name: 'Gets Place', mobile: '01766666680' })).status, 303); assert.equal((await people(e)).length, 4);
+  await set({ check: true }); await send(code, { name: 'Has To Wait', mobile: '01766666681' }); const p = (await people(e)).find(x => x.data.mobile === '01766666681'); assert.equal(p.data.takesPart, 'no'); assert.equal((await site.visitor().fetch(`/i/${p.code}`)).status, 404);
+  await v.call('patchPeople', e, [p.id], { takesPart: 'yes' }, true); await send(code, { name: 'Has To Wait', mobile: '01766666681' }); assert.equal((await people(e)).find(x => x.id === p.id).data.takesPart, 'yes', 'sending again does not undo it');
+  await set({ until: '2020-01-01' }); assert.match(await (await site.visitor().fetch(`/r/${code}?l=en`)).text(), /Registration has ended/); await send(code, { name: 'Too Late', mobile: '01766666699' }); assert.ok(!(await people(e)).some(x => x.data.mobile === '01766666699'));
+});
+
+test('short links are kept once, and only those of the service', async () => {
+  const long = 'https://site.example/iTechEys/i/abc?l=en', ok = 'https://is.gd/iTechEys_abc'; assert.deepEqual(await v.call('shorts', id), {});
+  await v.call('saveShorts', id, { [long]: ok, 'https://site.example/a': 'https://evil.example/iTechEys', 'javascript:alert(1)': ok, 'https://site.example/b': 'https://is.gd/x"><b>' }); await v.call('saveShorts', id, { [long]: 'https://is.gd/Another_one' });
+  assert.deepEqual(await v.call('shorts', id), { [long]: ok });
 });
 
 test('too many from one place have to wait, others do not', async () => {

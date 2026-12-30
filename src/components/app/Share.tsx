@@ -22,11 +22,11 @@ const canSend = () => { try { return Boolean(navigator.canShare?.({ files: [new 
 
 /** Choose a look and a size, then send the picture, the page, the text or the link. */
 export function ShareWindow({ title, name, looks, look, onLook, shapes = SHAPES, make, text, link, onClose, children, extra }: {
-  title: string; name: string; looks: Design[]; look: string; onLook: (id: string) => void; shapes?: typeof SHAPES; make: (lang: Lang) => CardData; text: (lang: Lang) => string; link?: string; onClose: () => void; /** What belongs to this picture only, above the looks. */ children?: React.ReactNode; /** One more way to share, below the looks. */ extra?: React.ReactNode;
+  title: string; name: string; looks: Design[]; look: string; onLook: (id: string) => void; shapes?: typeof SHAPES; make: (lang: Lang) => CardData; text: (lang: Lang) => string; link?: (lang: Lang) => string; onClose: () => void; /** What belongs to this picture only, above the looks. */ children?: React.ReactNode; /** One more way to share, below the looks. */ extra?: React.ReactNode;
 }) {
   const { langs } = useSite(), { t, say, lang, note } = useApp(), sends = useSyncExternalStore(never, canSend, () => false);
   const [inLang, setInLang] = useState<Lang>(lang), [shape, setShape] = useState(shapes[0].id), [busy, setBusy] = useState('');
-  const size = shapes.find(s => s.id === shape) ?? shapes[0], design = looks.find(d => d.id === look) ?? looks[0], data = useMemo(() => make(inLang), [make, inLang]), file = fileName(name), words = [text(inLang), link && `${link}?l=${inLang}`].filter(Boolean).join('\n\n');
+  const size = shapes.find(s => s.id === shape) ?? shapes[0], design = looks.find(d => d.id === look) ?? looks[0], data = useMemo(() => make(inLang), [make, inLang]), file = fileName(name), words = [text(inLang), link?.(inLang)].filter(Boolean).join('\n\n');
   const run = async (what: string, job: () => Promise<unknown>) => {
     setBusy(what);
     try { await job(); } catch (x) { if ((x as Error).name !== 'AbortError') { console.error(x); note(t('This did not work. Try the download instead.', 'এটি হয়নি। বরং ডাউনলোড করে দেখুন।'), { bad: true }); } }

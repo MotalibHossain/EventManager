@@ -78,7 +78,7 @@ async function rulesFor(html: string) {
   const prints = await Promise.all([...new Set(inline)].map(async text => `'sha256-${Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('base64')}'`));
   return contentRules(prints.join(' '));
 }
-export const contentRules = (more = '') => `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${more && ` ${more}`}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+export const contentRules = (more = '') => `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${more && ` ${more}`}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://is.gd; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 
 /** Pages with the settings already in them. A page is only put together again after a change. */
 const ready = new Map<string, Ready>();

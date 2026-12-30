@@ -14,7 +14,10 @@ export function clubIn(e: Pick<EventData, 'org' | 'orgShort'>) {
 }
 /** i = invitation, c = card, e = page of the event, r = registration form. */
 export type Kind = 'i' | 'c' | 'e' | 'r';
-export const pathOf = (e: Pick<EventData, 'org' | 'orgShort'>, kind: Kind, code: string) => { const club = clubIn(e); return `${club && `/${club}`}/${kind}/${code}`; };
+/** `site`: the website it stands on. When that address already is the organisation (itecheys.com), the name is not said twice. */
+export const pathOf = (e: Pick<EventData, 'org' | 'orgShort'>, kind: Kind, code: string, site = '') => { const club = clubIn(e); return `${club && !inHost(site, club) ? `/${club}` : ''}/${kind}/${code}`; };
+const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const inHost = (site: string, club: string) => site.replace(/^https?:\/\//, '').replace(/[:/].*$/, '').split('.').slice(0, -1).some(x => bare(x) === bare(club));
 /** "/iTechEys/i/CODE" as its two halves. Null for every other address. */
 export function splitClub(path: string) {
   const m = path.match(/^\/([A-Za-z0-9][\w-]{0,59})(\/[icer]\/.+)$/);

@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { stampPeople } from '@/client/api';
 import { planSheet } from '@/cards/sheet';
 import type { PrintSettings } from '@/cards/types';
+import { wish } from '@/lib/short';
 import type { Person } from '@/lib/types';
 import { useApp } from './app';
 import { PersonFace, useEvent, useOrigin } from './event';
 import { useFolders, useMaker, type Files } from './maker';
+import { ManyLinks } from './ShortLinks';
 import { statusOf } from './status';
 import { Choice, Dialog, Fold, Icon, Measure, Progress, Select, Tick } from './ui';
 
@@ -47,6 +49,7 @@ export function CardsOut({ people: given, all, start, onClose }: { people: Perso
             ...(passes.length > 1 ? passes.map(x => ({ value: 'pass:' + x.id, label: `${say(x.label)} (${given.filter(y => y.data.pass === x.id).length})` })) : [])]} />}
           {mode === 'print' && mixed && <Choice small label={t('Portrait and landscape cards are printed separately', 'লম্বালম্বি ও আড়াআড়ি কার্ড আলাদা ছাপা হয়')} value={list === up ? 'up' : 'wide'} onChange={v => { setWay(v); setSheet(0); setPrinted(null); }} options={[{ value: 'up', label: t(`Upright (${up.length})`, `খাড়া (${up.length})`) }, { value: 'wide', label: t(`Sideways (${wide.length})`, `শোয়ানো (${wide.length})`) }]} />}
           {none > 0 && <Warn>{given.length === 1 ? t('This person has no photo yet.', 'এর ছবি এখনো দেওয়া হয়নি।') : t(`${none} of these people have no photo.`, `এর মধ্যে ${none} জনের ছবি নেই।`)}</Warn>}
+          {e.qr.includes('{{link}}') && <ManyLinks list={list.map(x => wish(settings.publicUrl || origin, e, 'c', x.code))} text={n => t(`${n} QR codes still hold the full address of the website. Make short links before you print, because a printed code cannot be changed.`, `${n}টি কিউআর কোডে এখনো ওয়েবসাইটের পুরো ঠিকানা আছে। প্রিন্টের আগে ছোট লিংক তৈরি করুন, কারণ ছাপা কোড আর বদলানো যায় না।`)} action={t('Make short links', 'ছোট লিংক তৈরি করুন')} />}
           {local && <Warn>{t('The QR codes open on this computer only. For phones, enter the address of the online site in Settings, or choose “Plain text” in Event details.', 'কিউআর কোড শুধু এই কম্পিউটারে খুলবে। ফোনের জন্য সেটিংসে অনলাইন সাইটের ঠিকানা দিন, অথবা অনুষ্ঠানের তথ্যে “সাধারণ লেখা” বাছুন।')}</Warn>}
 
           {mode === 'print' ? (

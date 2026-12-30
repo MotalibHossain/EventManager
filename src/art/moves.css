@@ -1,0 +1,46 @@
+/*
+  The calm life in the pictures. A picture lives while it, or something around it, has the class "live"; --d says when its turn
+  comes, so the work goes along the desk from one person to the next. Whoever prefers less movement sees everything stand still.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  .live .m-head { animation: art-nod 5.4s ease-in-out var(--d, 0s) infinite; }
+  .live .p-speaks .m-mouth { animation: art-talk 0.34s ease-in-out infinite alternate, art-pause 6s linear infinite; }
+  .live .p-speaks .m-left { animation: art-speak 6s ease-in-out infinite; }
+  .live .p-voice path { animation: art-voice 1.7s ease-out infinite; }
+  .live .p-voice path:nth-child(2) { animation-delay: 0.22s; }
+  .live .p-voice path:nth-child(3) { animation-delay: 0.44s; }
+
+  .live :is(.k-event, .k-plan) .m-right { animation: art-point 8s ease-in-out var(--d, 0s) infinite; }
+  .live .k-invite .m-right { animation: art-throw 8s ease-in-out var(--d, 0s) infinite; }
+  .live .k-people .m-right { animation: art-point 8s ease-in-out var(--d, 0s) infinite; }
+  .live .d-day, .live .d-ok { animation: art-pop 8s ease-out calc(var(--d, 0s) + 0.5s) infinite; }
+  .live .d-tick { animation: art-tick 8s ease-out calc(var(--d, 0s) + var(--n) * 0.32s) infinite both; }
+  .live .d-plane { animation: art-fly 8s cubic-bezier(0.2, 0.7, 0.3, 1) calc(var(--d, 0s) + 0.35s) infinite both; }
+  .live .d-trail { animation: art-trail 8s ease-out calc(var(--d, 0s) + 0.5s) infinite both; }
+  .live .d-letter { animation: art-float 4.6s ease-in-out calc(var(--n) * -2s) infinite; }
+  .live .d-hand { animation: art-hand 8s cubic-bezier(0.5, 0, 0.2, 1) var(--d, 0s) infinite; }
+  .live .d-slip { animation: art-sway 5s ease-in-out infinite; }
+  .live .d-coins { animation: art-hop 8s ease-out var(--d, 0s) infinite; }
+  .live .d-out { animation: art-print 8s ease-out var(--d, 0s) infinite both; }
+  .live .d-card { animation: art-sway 3.8s ease-in-out infinite; }
+  .live .d-phone { animation: art-look 8s ease-in-out var(--d, 0s) infinite; }
+  .live .g { animation: art-bob 5s ease-in-out calc(var(--n) * -0.7s) infinite; }
+}
+@keyframes art-nod { 0%, 100% { transform: rotate(-1.2deg); } 45% { transform: rotate(1.6deg); } }
+@keyframes art-talk { from { transform: scaleY(0.42); } to { transform: scaleY(1.05); } }
+@keyframes art-pause { 0%, 62% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes art-speak { 0%, 100% { transform: rotate(0deg); } 22% { transform: rotate(9deg); } 46% { transform: rotate(-3deg); } 70% { transform: rotate(6deg); } }
+@keyframes art-voice { 0% { opacity: 0; } 25%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes art-point { 0%, 16%, 100% { transform: rotate(0deg); } 4% { transform: rotate(5deg); } 9% { transform: rotate(-4deg); } }
+@keyframes art-throw { 0%, 20%, 100% { transform: rotate(0deg); } 4% { transform: rotate(-16deg); } 9% { transform: rotate(12deg); } }
+@keyframes art-pop { 0% { transform: scale(1); } 4% { transform: scale(0.7); } 9% { transform: scale(1.22); } 14%, 100% { transform: scale(1); } }
+@keyframes art-tick { 0% { transform: scale(0); } 6% { transform: scale(1.25); } 10%, 100% { transform: scale(1); } }
+@keyframes art-fly { 0% { transform: translate(-92px, 66px) scale(0.5); opacity: 0; } 5% { opacity: 1; } 22%, 100% { transform: none; opacity: 1; } }
+@keyframes art-trail { 0%, 4% { opacity: 0; } 20%, 100% { opacity: 1; } }
+@keyframes art-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@keyframes art-hand { 0% { transform: rotate(0deg); } 22%, 100% { transform: rotate(360deg); } }
+@keyframes art-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+@keyframes art-hop { 0%, 14%, 100% { transform: none; } 4% { transform: translateY(-8px); } 8% { transform: none; } 11% { transform: translateY(-3px); } }
+@keyframes art-print { 0% { transform: translateY(104px); } 20%, 100% { transform: none; } }
+@keyframes art-look { 0%, 18%, 100% { transform: none; } 6%, 12% { transform: translateX(-7px) rotate(-3deg); } }
+@keyframes art-bob { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }

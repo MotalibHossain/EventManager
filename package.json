@@ -1,0 +1,38 @@
+{
+  "name": "eventmanager",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Events, members and printed event cards for clubs and associations, on Cloudflare's free plan",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/dev.mjs --finished",
+    "deploy": "node scripts/deploy.mjs",
+    "check": "next typegen && tsc -p tsconfig.json && tsc -p src/server/tsconfig.json",
+    "test": "npm run build && node --test \"tests/*.test.mjs\"",
+    "backup": "node scripts/backup.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "next": "^16.5.3",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "harfbuzzjs": "^1.6.4",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

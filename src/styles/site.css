@@ -1,0 +1,65 @@
+@import '../art/moves.css';
+@source '../components/site';
+@source '../components/SiteLogo.tsx';
+
+/* The first page and the policies. Their sizes stand in the components as Tailwind classes; here is only what they share.
+   Rules for whole elements count inside .site only. :where() keeps them as weak as they look, so every class wins. */
+
+/* The English page needs only one Bangla word and the sign of the taka. */
+@font-face { font-family: 'Anek Mini'; src: url('/fonts/anek-mini.woff2') format('woff2'); font-weight: 400 800; font-display: swap; unicode-range: U+0980-09FF; }
+:root:lang(en):where(:has(.site)) { --font: 'Plus Jakarta Sans', 'Anek Mini', system-ui, sans-serif; }
+
+@theme {
+  /* The public pages change at other widths than the app, so these have names of their own. */
+  --breakpoint-phone: 32rem;
+  --breakpoint-tablet: 52rem;
+  --breakpoint-desk: 70rem;
+  /* The edge of the page, the air above and below a section, and the height of the bar. */
+  --spacing-gap: clamp(1.25rem, 5vw, 4.5rem);
+  --spacing-part: clamp(3.75rem, 9vh, 6.5rem);
+  --spacing-bar: var(--bar);
+  --ease-hop: cubic-bezier(0.2, 1.25, 0.4, 1);
+  --animate-fill: fill 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.05) 0.1s both;
+  --animate-open: open 0.25s ease-out;
+  --animate-show: show 0.3s ease-out;
+  --animate-rise: rise 0.45s var(--ease-hop);
+  @keyframes fill { from { transform: translateY(55%); } }
+  @keyframes open { from { opacity: 0; transform: translateY(-0.4rem); } }
+  @keyframes show { from { opacity: 0.35; } }
+  @keyframes rise { from { transform: translateY(22%); } }
+}
+:root { --bar: 4.25rem; }
+@media (max-width: 52rem) { :root { --bar: 3.75rem; } }
+
+@layer base {
+  html:where(:has(.site)) { font-size: calc(100% * var(--size)); scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  body:where(:has(.site)) { background: #fff; color: var(--ink); font: 500 1.03rem/1.55 var(--font); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  body:lang(bn):where(:has(.site)) { font-size: 1.09rem; line-height: 1.6; }
+  :where(.site) {
+    h1, h2, h3 { font-family: var(--heads); font-weight: 700; line-height: 1.14; letter-spacing: -0.03em; text-wrap: balance; }
+    h2 { font-size: clamp(1.85rem, 1.35rem + 1.8vw, 2.75rem); }
+    h3 { font-size: 1.22rem; letter-spacing: -0.015em; }
+    :is(h1, h2, h3):lang(bn) { letter-spacing: 0; line-height: 1.28; }
+    button, summary { cursor: pointer; }
+    summary { list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    :focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; border-radius: 0.35rem; }
+    .bg-ocean :focus-visible, .bg-night :focus-visible { outline-color: #fff; }
+  }
+}
+
+/* The middle of the page, as wide as it gets. */
+@utility wrap { width: min(100% - 2 * var(--spacing-gap), 76rem); margin-inline: auto; }
+/* Marigolds along the upper edge, as over every door on a festive day. */
+@utility flowers { height: 3.5rem; margin-bottom: -3.5rem; background: url('/art/flowers.svg') repeat-x 50% 0 / 18.56rem 3.6rem; }
+/* A line in the colour of the accent under a link that is touched or stands for this page. */
+@utility marked { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.35em; text-decoration-color: var(--aqua); }
+
+/* For the group photo everybody comes together. */
+.p-joins { transition: translate 0.75s var(--ease-hop) calc(var(--n) * 0.07s); }
+.away .p-joins { translate: 0 105%; }
+
+@media (prefers-reduced-motion: reduce) {
+  html:where(:has(.site)) { scroll-behavior: auto; }
+  :where(.site) *, :where(.site) ::before, :where(.site) ::after { transition-duration: 0.01ms !important; animation: none !important; }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The name of the website at Cloudflare. It becomes a part of the address: https://eventmanager.<your account>.workers.dev
+  "name": "eventmanager",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The folder "out" holds what Next.js has made (npm run build): pages, programs, pictures and fonts. Cloudflare serves them
+  // without using the daily allowance of the Worker. The addresses below go through the Worker first, which writes the settings
+  // of the super admin into the pages (src/server/site.ts).
+  "assets": {
+    "directory": "out", "binding": "ASSETS", "not_found_handling": "none",
+    "run_worker_first": [
+      "/", "/bn", "/bn/", "/bn/privacy", "/bn/privacy/", "/bn/terms", "/bn/terms/", "/privacy", "/privacy/", "/terms", "/terms/",
+      "/login", "/signup", "/forgot", "/reset", "/verify", "/events", "/events/*", "/designs", "/designs/*", "/settings", "/account", "/admin", "/app",
+      "/not-found", "/404", "/_not-found", "/manifest.webmanifest"
+    ]
+  },
+
+  // All data: accounts, events, members, photos. "npm run deploy" makes this database and finds it again by its name,
+  // so there is no id to fill in. To use another name, change it before the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "eventmanager", "migrations_dir": "migrations" }],
+
+  // Run the API close to the database, so a page needs only one long trip.
+  "placement": { "mode": "smart" },
+  // Every night: remove old sign-ins, used links and things that were deleted long ago.
+  "triggers": { "crons": ["17 20 * * *"] },
+  // Errors stand in the dashboard of Cloudflare, under Workers & Pages, eventmanager, Observability.
+  "observability": { "enabled": true },
+  // Old versions of the website get no addresses of their own.
+  "preview_urls": false
+}

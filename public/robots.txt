@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /$
+Allow: /bn/$
+Allow: /privacy$
+Allow: /terms$
+Allow: /bn/privacy$
+Allow: /bn/terms$
+Allow: /site/logo
+Allow: /t/
+Allow: /_next/static/
+Allow: /guest.css
+Allow: /art/
+Allow: /brand/
+Allow: /fonts/
+# The page of an event for its members: Facebook and Messenger may look at it to show a preview. It asks search engines to leave it out.
+Allow: /e/
+# The same for the invitation of one person.
+Allow: /i/
+Disallow: /

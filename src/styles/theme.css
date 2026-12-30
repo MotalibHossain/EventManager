@@ -1,0 +1,54 @@
+@import 'tailwindcss' source(none);
+
+/* What all pages share: the letters, the colours and the corners, as names for Tailwind (bg-ocean, text-soft, rounded-xl …). */
+
+/* Plus Jakarta Sans for English, Anek Bangla for Bangla, as in the brand guide. */
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('/fonts/jakarta.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'Anek Bangla UI'; src: url('/fonts/anek-ui.woff2') format('woff2'); font-weight: 400 800; font-display: swap; unicode-range: U+0964-0965, U+0980-09FF, U+200C-200D, U+25CC; }
+
+/* Ocean blue does the work, sky blue marks what can be pressed in a text, aqua is only for highlights, light water lies behind.
+   The super admin can choose other colours, letters and corners. They arrive in the head of the page (src/lib/site.ts). */
+:root {
+  --ocean: #0b3c6f; --ocean-2: #123f70; --night: #072c54; --deep: #124a85; --deep-2: #1a5794; --deep-3: #0f4479; --sky: #2f70b5; --sky-2: #a9cde8;
+  --aqua: #3cc4b5; --aqua-2: #63d6c9; --aqua-wash: #d9f4f0; --mint: #a9e4dc; --on-aqua: #0b3c6f;
+  --ink: #0b3c6f; --soft: #48627d; --light: #ebf5f9; --foam: #f5fafc; --line: #d5e5ee; --edge: #a8c1d1; --wash: #e1eef7; --tint: #d6e7f2; --pale: #dcebf5;
+  --font: 'Plus Jakarta Sans', 'Anek Bangla UI', 'Noto Sans Bengali', system-ui, sans-serif; --heads: var(--font); --round: 1; --size: 1;
+}
+@theme {
+  --font-sans: var(--font);
+  --font-heads: var(--heads);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-ground: var(--light);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ocean: var(--ocean);
+  --color-ocean-deep: var(--night);
+  --color-night: var(--night);
+  --color-sky: var(--sky);
+  --color-aqua: var(--aqua);
+  --color-aqua-bright: var(--aqua-2);
+  --color-aqua-wash: var(--aqua-wash);
+  --color-on-aqua: var(--on-aqua);
+  --color-blue: var(--sky);
+  --color-blue-deep: var(--ocean);
+  --color-blue-wash: var(--wash);
+  --color-blue-tint: var(--tint);
+  --color-pale: var(--foam);
+  --color-mist: var(--pale);
+  --color-haze: var(--sky-2);
+  --radius-sm: calc(0.25rem * var(--round));
+  --radius-md: calc(0.375rem * var(--round));
+  --radius-lg: calc(0.5rem * var(--round));
+  --radius-xl: calc(0.75rem * var(--round));
+  --radius-2xl: calc(1rem * var(--round));
+  --color-amber: #8a4b00;
+  --color-amber-wash: #fff0d9;
+  --color-green: #006b4f;
+  --color-green-wash: #dcf4ec;
+  --color-red: #b3261e;
+  --color-red-wash: #fcebea;
+}
+
+/* bn:… counts where the text is Bangla. */
+@custom-variant bn (&:lang(bn));

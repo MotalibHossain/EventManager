@@ -1,0 +1,161 @@
+@source '../components/app';
+@source '../components/SiteLogo.tsx';
+@source '../client';
+@source '../app/(portal)';
+
+/* The cards. With names of their own, a font of the same name on a computer is never taken instead. */
+@font-face { font-family: 'Card Anek'; src: url('/fonts/anek.woff2') format('woff2'); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; }
+@font-face { font-family: 'Card Noto Serif'; src: url('/fonts/notoserif.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Card Baloo'; src: url('/fonts/baloo.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: 'Card Hind'; src: url('/fonts/hind-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Card Hind'; src: url('/fonts/hind-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Card Hind'; src: url('/fonts/hind-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Card Hind'; src: url('/fonts/hind-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Card Tiro'; src: url('/fonts/tiro.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Card Galada'; src: url('/fonts/galada.woff2') format('woff2'); font-display: swap; }
+
+/*
+  Rules for whole elements count inside .app only, because the public pages can stand in the same document.
+
+  One measure for the whole app. 1rem is 14.5 pixels for a mouse and 16 for a finger; every size below follows it.
+    words    title of a page 1.6, of a window 1.18, of a part 1.08, text 1, labels and hints 0.9
+    boxes    buttons and fields 2.5 high, small ones 2.05; with a finger 2.75 and 2.4
+    space    label to field 0.35, field to field 1, edge of a window 1.5
+    corners  fields 0.55, panels 0.8, windows 1
+*/
+@layer base {
+  html:where(:has(.app)) { font-size: calc(100% * var(--size)); }
+  @media (pointer: fine) and (min-width: 1024px) { html:where(:has(.app)) { font-size: calc(90.625% * var(--size)); } }
+  :root { --box: 2.5rem; --box-sm: 2.05rem; }
+  @media (pointer: coarse) { :root { --box: 2.75rem; --box-sm: 2.4rem; } }
+  body:where(:has(.app)) { background: var(--color-ground); color: var(--color-ink); font-family: var(--font-sans); line-height: 1.5; font-weight: 500; -webkit-font-smoothing: antialiased; }
+  :where(.app) {
+    h1, h2, h3 { font-family: var(--heads); line-height: 1.25; font-weight: 700; text-wrap: balance; }
+    h1 { font-size: 1.6rem; letter-spacing: -0.02em; }
+    h2 { font-size: 1.18rem; letter-spacing: -0.01em; }
+    h3 { font-size: 1.04rem; }
+    :is(h1, h2):lang(bn) { letter-spacing: 0; }
+    a[href], button, [role='button'], summary, select, label:has(input[type='checkbox']), label:has(input[type='radio']), input[type='checkbox'], input[type='radio'], input[type='range'], input[type='date'], input[type='time'] { cursor: pointer; }
+    :disabled { cursor: not-allowed; }
+    :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-blue) 55%, white); outline-offset: 2px; }
+    dialog { margin: auto; color: inherit; }
+    dialog::backdrop { background: rgb(7 44 84 / 0.5); }
+    input[type='checkbox'], input[type='radio'] { display: block; flex-shrink: 0; width: 1.1rem; height: 1.1rem; accent-color: var(--color-blue); }
+    /* Suggestions drop down while typing; the browser's own black arrow is not needed for that. */
+    input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+    input[type='range'] { accent-color: var(--color-blue); }
+    summary { list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+  }
+}
+
+@layer components {
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: var(--box); padding: 0 0.95rem; border-radius: calc(0.55rem * var(--round)); border: 1px solid var(--color-edge); background: #fff; font-weight: 600; white-space: nowrap; user-select: none; cursor: pointer; transition: background 0.12s, border-color 0.12s, color 0.12s; }
+  .btn > svg { width: 1.2em; height: 1.2em; }
+  .btn:hover:not(:disabled) { border-color: var(--color-blue); color: var(--color-blue-deep); background: var(--color-pale); }
+  .btn:disabled { opacity: 0.45; }
+  .btn-main { background: var(--color-ocean); border-color: var(--color-ocean); color: #fff; }
+  .btn-main:hover:not(:disabled) { background: var(--color-ocean-deep); border-color: var(--color-ocean-deep); color: #fff; }
+  .btn-soft { background: var(--color-blue-wash); border-color: transparent; color: var(--color-blue-deep); }
+  .btn-soft:hover:not(:disabled) { background: var(--color-blue-tint); border-color: transparent; }
+  .btn-red { color: var(--color-red); }
+  .btn-red:hover:not(:disabled) { color: var(--color-red); border-color: var(--color-red); background: var(--color-red-wash); }
+  .btn-sm { min-height: var(--box-sm); padding: 0 0.7rem; gap: 0.35rem; font-size: 0.92rem; border-radius: calc(0.5rem * var(--round)); }
+  .btn-icon { width: var(--box); padding: 0; }
+  .btn-icon.btn-sm { width: var(--box-sm); }
+  .btn-bare { border-color: transparent; background: transparent; }
+  .btn-bare:hover:not(:disabled) { background: var(--color-blue-wash); border-color: transparent; }
+  /* On the ocean bar at the top. */
+  .btn-dark { border-color: transparent; background: transparent; color: #fff; }
+  .btn-dark:hover:not(:disabled), .btn-dark[aria-current='page'] { border-color: transparent; background: rgb(255 255 255 / 0.13); color: #fff; }
+  /* Small buttons that belong together, joined into one. */
+  .joined { display: inline-flex; border: 1px solid var(--color-edge); border-radius: calc(0.5rem * var(--round)); background: #fff; }
+  .joined > *, .joined > div > button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: calc(var(--box-sm) - 2px); font-size: 0.9rem; font-weight: 600; white-space: nowrap; transition: background 0.12s; }
+  .joined > a, .joined > button, .joined > div > button { padding: 0 0.7rem; }
+  .joined > div > button { padding: 0 0.5rem; }
+  .joined > * + * { border-left: 1px solid var(--color-line); }
+  .joined > :first-child { border-radius: calc(0.5rem - 1px) 0 0 calc(0.5rem - 1px); }
+  .joined > :last-child, .joined > :last-child > button { border-radius: 0 calc(0.5rem - 1px) calc(0.5rem - 1px) 0; }
+  .joined > a:hover, .joined > button:hover, .joined > div > button:hover, .joined [aria-expanded='true'] { background: var(--color-blue-wash); }
+  .joined svg { width: 1.1em; height: 1.1em; color: var(--color-soft); }
+
+  .label { font-size: 0.9rem; font-weight: 600; line-height: 1.35; }
+  .input { width: 100%; min-height: var(--box); padding: 0.3rem 0.75rem; border: 1px solid var(--color-edge); border-radius: calc(0.55rem * var(--round)); background-color: #fff; color: inherit; }
+  .input:hover { border-color: var(--color-soft); }
+  .input:focus { outline: 3px solid color-mix(in srgb, var(--color-blue) 30%, white); outline-offset: 0; border-color: var(--color-blue); }
+  .input::placeholder { color: color-mix(in srgb, var(--color-soft) 85%, white); }
+  textarea.input { min-height: 4.2rem; padding-block: 0.5rem; }
+  .input-sm { min-height: var(--box-sm); padding: 0.15rem 0.6rem; font-size: 0.92rem; border-radius: calc(0.5rem * var(--round)); }
+  /* The arrow of a list keeps its own room on the right, so no text runs into it. */
+  select.input { appearance: none; padding-right: 2.2rem; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='7' fill='none' stroke='%2348627d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.2 1.2 5.5 5.500l4.300-4.300'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.8rem center; }
+  select.input-sm { padding-right: 1.9rem; background-position: right 0.65rem center; }
+  /* A dot in the colour of the choice stands before its words. */
+  .dotted { position: relative; }
+  .dotted > i { position: absolute; left: 0.8rem; top: 50%; width: 0.65rem; height: 0.65rem; margin-top: -0.325rem; border-radius: 50%; pointer-events: none; }
+  .dotted > select.input { padding-left: 1.85rem; }
+  .panel { background: #fff; border: 1px solid var(--color-line); border-radius: calc(0.8rem * var(--round)); }
+  .hint { color: var(--color-soft); font-size: 0.9rem; line-height: 1.45; }
+  .tag { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.08rem 0.55rem; border-radius: calc(0.4rem * var(--round)); font-size: 0.86rem; font-weight: 600; white-space: nowrap; }
+  .act { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--box-sm); height: var(--box-sm); border-radius: calc(0.5rem * var(--round)); color: var(--color-soft); transition: background 0.12s, color 0.12s; }
+  .act:hover:not(:disabled) { background: var(--color-blue-tint); color: var(--color-blue-deep); }
+  .act:disabled { opacity: 0.4; }
+  .act-soft { background: var(--color-blue-wash); color: var(--color-blue-deep); }
+  .act-red:hover:not(:disabled) { background: var(--color-red-wash); color: var(--color-red); }
+  .act[data-tip]::after { content: attr(data-tip); position: absolute; right: calc(100% + 0.4rem); top: 50%; translate: 0 -50%; z-index: 30; padding: 0.2rem 0.55rem; border-radius: calc(0.45rem * var(--round)); background: var(--color-ink); color: #fff; font-size: 0.86rem; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.1s; }
+  @media (hover: hover) { .act[data-tip]:hover::after, .act[data-tip]:focus-visible::after { opacity: 1; } }
+  /* A box that looks like plain text until it is touched, for facts and lists that are edited in place. */
+  .quiet { width: 100%; min-width: 0; min-height: var(--box-sm); padding: 0.2rem 0.55rem; border: 1px solid transparent; border-radius: calc(0.5rem * var(--round)); background: transparent; color: inherit; text-overflow: ellipsis; }
+  textarea.quiet { padding-block: 0.28rem; line-height: 1.4; }
+  .quiet:hover { border-color: var(--color-edge); background: #fff; }
+  .quiet:focus { outline: 3px solid color-mix(in srgb, var(--color-blue) 30%, white); outline-offset: 0; border-color: var(--color-blue); background: #fff; }
+  .quiet::placeholder { color: color-mix(in srgb, var(--color-soft) 85%, white); }
+  /* The small clock and calendar appear when the box is touched; on a phone the whole box opens the picker. */
+  .quiet::-webkit-calendar-picker-indicator { margin-left: 0.15rem; opacity: 0; }
+  .quiet:hover::-webkit-calendar-picker-indicator, .quiet:focus::-webkit-calendar-picker-indicator { opacity: 0.65; }
+  @media (pointer: coarse), (max-width: 639px) { input[type='time']::-webkit-calendar-picker-indicator, .quiet::-webkit-calendar-picker-indicator { display: none; } }
+  .link { color: var(--color-blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .link:hover { color: var(--color-blue-deep); }
+  .chip { display: inline-flex; align-items: center; gap: 0.45rem; min-height: var(--box-sm); padding: 0 0.8rem; border: 1px solid var(--color-edge); border-radius: 99rem; background: #fff; font-size: 0.92rem; font-weight: 600; white-space: nowrap; transition: background 0.12s, border-color 0.12s; }
+  .chip:hover { border-color: var(--color-blue); background: var(--color-pale); }
+  .chip[aria-pressed='true'] { border-color: var(--color-blue); background: var(--color-blue-wash); color: var(--color-blue-deep); box-shadow: inset 0 0 0 1px var(--color-blue); }
+  /* One of a few, side by side: the chosen one is filled. */
+  .choice { display: flex; width: fit-content; max-width: 100%; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--color-edge); border-radius: calc(0.6rem * var(--round)); background: #fff; }
+  .choice > button { min-height: calc(var(--box) - 6px); padding: 0 0.75rem; border-radius: calc(0.42rem * var(--round)); font-weight: 600; white-space: nowrap; color: var(--color-soft); transition: background 0.12s, color 0.12s; }
+  .choice > button:hover { background: var(--color-blue-wash); color: var(--color-ink); }
+  .choice > button[aria-pressed='true'] { background: var(--color-ink); color: #fff; }
+  .choice-sm { border-radius: calc(0.55rem * var(--round)); }
+  .choice-sm > button { min-height: calc(var(--box-sm) - 6px); padding: 0 0.6rem; font-size: 0.9rem; }
+  /* EN  বাংলা: two short words, the one in use is underlined. */
+  .tongue { display: inline-flex; gap: 0.75rem; font-size: 0.88rem; line-height: 1; }
+  .tongue > button { padding: 0.45rem 0 0.3rem; border-bottom: 2px solid transparent; font-weight: 600; color: var(--color-soft); }
+  .tongue > button:hover { color: var(--color-ink); }
+  .tongue > button[aria-pressed='true'] { border-color: var(--color-aqua); color: var(--color-ink); }
+
+  /* Facts, one in each row: what it is on the left, the value on the right, changed where it stands. */
+  .facts { display: flex; flex-direction: column; }
+  .fact { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); align-items: start; gap: 0 0.75rem; padding: 0.3rem 0; border-top: 1px solid var(--color-line); }
+  .fact:first-child { border-top: 0; }
+  .fact > :first-child { padding: 0.32rem 0; font-size: 0.9rem; font-weight: 500; line-height: 1.4; color: var(--color-soft); }
+  /* One text in two languages: the boxes stand beside each other, on a phone below each other. */
+  .bi { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.5rem; }
+  .bi-head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.5rem; padding: 0.15rem 0 0.35rem 10.25rem; font-size: 0.86rem; font-weight: 600; color: var(--color-soft); }
+  .bi-head > * { padding-left: 0.6rem; }
+  .bi-head + .fact { border-top: 0; }
+  @media (max-width: 639px) { .bi { grid-template-columns: minmax(0, 1fr); } .bi-head { display: none; } }
+  @media (max-width: 639px) { .fact { grid-template-columns: minmax(0, 1fr); padding: 0.45rem 0; } .fact > :first-child { padding: 0 0 0 0.55rem; } }
+}
+
+/* Checkerboard behind pictures that have no background. */
+.see-through { background: repeating-conic-gradient(#dfeaf0 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.app) *, :where(.app) ::before, :where(.app) ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* A ring that turns while something loads. It appears only after a moment, so quick pages do not flicker. */
+.wait-ring { width: 2.4rem; height: 2.4rem; border: 0.28rem solid var(--color-line); border-top-color: var(--color-aqua); border-radius: 50%; animation: wait-in 0.3s 0.45s both, wait-turn 0.8s linear infinite; }
+/* A finished card falls into its place. */
+.card-in { animation: card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes card-in { from { opacity: 0; transform: translateY(-0.6rem) scale(0.94); } }
+@keyframes wait-in { from { opacity: 0; } }
+@keyframes wait-turn { to { rotate: 1turn; } }

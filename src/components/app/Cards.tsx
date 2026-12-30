@@ -1,0 +1,80 @@
+import { Link } from '@/client/router';
+import { useMemo, useState } from 'react';
+import { BUILTIN } from '@/cards/designs';
+import { kindFor, KINDS, SORTS } from '@/cards/kinds';
+import type { CardLang, Design } from '@/cards/types';
+import { samplePerson } from '@/lib/card-data';
+import { CARD_SIZES } from '@/lib/defaults';
+import { useApp } from './app';
+import { Face, isEdited, useEvent, WhenSeen } from './event';
+import { statusOf } from './status';
+import { Choice, Fold, Icon, Select, TextField } from './ui';
+
+/** The designs sorted by kind of event. The committee's own designs get a group of their own. */
+export function useGroups(designs: Design[]) {
+  const { t, say } = useApp(), own = designs.filter(d => !BUILTIN.some(b => b.id === d.id));
+  const groups = [{ value: '', label: t(`All (${designs.length})`, `সব (${designs.length})`), list: designs }, ...[...SORTS, ...KINDS].map(k => ({ value: k.id, label: say(k.label), list: k.designs.map(id => designs.find(d => d.id === id)).filter(d => !!d) })), ...(own.length ? [{ value: 'own', label: t(`Our own (${own.length})`, `নিজেদের (${own.length})`), list: own }] : [])];
+  return groups;
+}
+
+export const Groups = ({ groups, value, onChange }: { groups: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) => {
+  const { t } = useApp();
+  return <div role="group" aria-label={t('Kind of card', 'কার্ডের ধরন')} className="flex flex-wrap gap-2">{groups.map(g => <button key={g.value} className="chip" aria-pressed={g.value === value} onClick={() => onChange(g.value)}>{g.label}</button>)}</div>;
+};
+
+/** Choose the design for this event. The one in use stays in sight on the left and changes at once. */
+export function Cards() {
+  const { t, say, note } = useApp(), { event, people, designs, design, change, pickDesign, dataFor, sizeFor } = useEvent(), e = event.data, groups = useGroups(designs);
+  const [kind, setKind] = useState(() => kindFor(e.title)?.id ?? ''), group = groups.find(g => g.value === kind) ?? groups[0];
+  // The designs are shown on somebody who will really wear one: the first person with a photo, or the first at all.
+  const model = useMemo(() => people.find(p => p.photo && !isEdited(p)) ?? people.find(p => !isEdited(p)) ?? samplePerson(e), [people, e]);
+  const data = useMemo(() => dataFor(model), [dataFor, model]), size = CARD_SIZES.find(s => s.w === e.size.w && s.h === e.size.h)?.id ?? 'own', wide = design.w > design.h, now = sizeFor(design), left = people.filter(p => statusOf(p) === 'none').length;
+  const pick = async (d: Design) => { await pickDesign(d.id); note(t(`${d.name.en} is now on every card of this event`, `এই অনুষ্ঠানের সব কার্ডে এখন “${say(d.name)}”`)); };
+
+  return (
+    <main className="mx-auto grid max-w-[92rem] gap-x-10 gap-y-8 px-4 pt-6 pb-16 sm:px-6 lg:grid-cols-[23rem_1fr] lg:items-start">
+      <section aria-label={t('Design in use', 'ব্যবহৃত নকশা')} className="panel flex flex-col gap-4 p-5 lg:sticky lg:top-4">
+        <div className="flex items-center justify-between gap-3"><h2>{say(design.name)}</h2><span className="tag bg-blue text-white">{t('In use', 'ব্যবহৃত')}</span></div>
+        <div className={`flex justify-center gap-3.5 rounded-xl bg-ground p-4 ${wide ? 'flex-col items-center' : ''}`}>{(['front', 'back'] as const).map(s => <Face key={s} design={design} data={data} size={now} side={s} label={s === 'front' ? t('Front', 'সামনে') : t('Back', 'পেছনে')} className={`shadow-[0_2px_10px_rgb(7_44_84/0.25)] ${wide ? 'w-full max-w-[17rem]' : 'min-w-0 flex-1'}`} />)}</div>
+        <Choice label={t('Card language', 'কার্ডের ভাষা')} small value={e.lang} onChange={v => change({ lang: v as CardLang })} options={[{ value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }, { value: 'both', label: t('Both', 'দুটোই') }]} />
+        <Link className="btn" href={`/events/${event.id}/edit`}><Icon name="edit" size={18} />{t('Edit this design', 'এই নকশা সম্পাদনা')}</Link>
+        <Fold title={t('Size and clip', 'মাপ ও ক্লিপ')} className="-my-1">
+          <Select label={t('Card size', 'কার্ডের মাপ')} value={size} onChange={v => { const s = CARD_SIZES.find(x => x.id === v); change({ size: s ? { id: s.id, w: s.w, h: s.h, r: s.r } : { ...e.size, id: 'own' } }); }} options={[...CARD_SIZES.map(s => ({ value: s.id, label: say(s.label) })), { value: 'own', label: t('Own size', 'নিজের মাপ') }]} />
+          {(size === 'own' || e.size.id === 'own') && (
+            <div className="grid grid-cols-3 gap-2.5">
+              {([['w', t('Width (mm)', 'প্রস্থ (মিমি)')], ['h', t('Height (mm)', 'উচ্চতা (মিমি)')], ['r', t('Corner (mm)', 'কোণা (মিমি)')]] as const).map(([k, label]) => <TextField key={k} type="number" min={k === 'r' ? 0 : 30} max={300} label={label} value={String(e.size[k])} onChange={v => +v >= (k === 'r' ? 0 : 30) && change({ size: { ...e.size, id: 'own', [k]: +v } })} />)}
+            </div>
+          )}
+          <Select label={t('Space for a punched slot', 'ক্লিপের ছিদ্রের জায়গা')} value={String(e.top)} onChange={v => change({ top: +v })} options={[{ value: '0', label: t('None, I use a holder', 'লাগবে না, হোল্ডার আছে') }, { value: '7', label: t('Keep 7 mm free on top', 'উপরে ৭ মিমি ফাঁকা') }]} />
+        </Fold>
+        {people.length > 0 && <Link className="btn btn-main" href={`/events/${event.id}?cards=${left ? 'make' : 'show'}`}><Icon name={left ? 'card' : 'view'} />{left ? t(`Generate ${left} cards`, `${left}টি কার্ড তৈরি করুন`) : t(`See the ${people.length} cards`, `${people.length}টি কার্ড দেখুন`)}</Link>}
+        <Link className={`btn ${people.length ? '' : 'btn-main'}`} href={`/events/${event.id}`}><Icon name="people" />{t('Back to People', 'নামের তালিকায় ফিরুন')}</Link>
+      </section>
+
+      <section aria-label={t('All designs', 'সব নকশা')} className="flex min-w-0 flex-col gap-5">
+        <h2>{t('Choose a design', 'নকশা বেছে নিন')}</h2>
+        <Groups groups={groups} value={group.value} onChange={setKind} />
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-4">
+          {group.list.map(d => <DesignTile key={d.id} d={d} on={d.id === design.id} data={data} size={sizeFor(d)} onPick={() => pick(d)} />)}
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+/** A design with both its sides, to choose from. */
+export function DesignTile({ d, on, data, size, onPick, children }: { d: Design; on?: boolean; data: React.ComponentProps<typeof Face>['data']; size: React.ComponentProps<typeof Face>['size']; onPick?: () => void; children?: React.ReactNode }) {
+  const { t, say } = useApp(), wide = d.w > d.h;
+  return (
+    <li className={`relative flex flex-col gap-3 rounded-[0.9rem] border p-3.5 ${on ? 'border-blue bg-blue-wash ring-2 ring-blue/40' : 'border-line bg-white'} ${onPick && !on ? 'hover:border-blue hover:shadow-[0_4px_16px_rgb(7_44_84/0.12)]' : ''}`}>
+      <WhenSeen className="grid aspect-[5/4] w-full place-items-center">
+        <div className={`flex size-full items-center justify-center gap-2.5 ${wide ? 'flex-col' : ''}`}>{(['front', 'back'] as const).map(s => <Face key={s} design={d} data={data} size={size} side={s} thumb className={`shadow-[0_1px_4px_rgb(7_44_84/0.28)] ${wide ? 'h-[47%]' : 'h-full max-w-[48%]'}`} />)}</div>
+      </WhenSeen>
+      <div>
+        <div className="flex items-center justify-between gap-2"><strong className="leading-snug">{onPick ? <button className="rounded text-left after:absolute after:inset-0 after:rounded-[0.9rem]" aria-pressed={on} aria-label={t(`Use ${d.name.en}`, `${say(d.name)} ব্যবহার করুন`)} onClick={onPick}>{say(d.name)}</button> : say(d.name)}</strong>{on && <span className="tag shrink-0 bg-blue text-white">{t('In use', 'ব্যবহৃত')}</span>}</div>
+        <p className="hint mt-0.5 leading-snug">{say(d.note)}</p>
+      </div>
+      {children}
+    </li>
+  );
+}

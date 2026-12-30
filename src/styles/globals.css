@@ -1,0 +1,5 @@
+/* The style sheet of the public pages and the app. It is one file, because both can stand in the same document: with two, the
+   classes of the later one would win over the sizes for a phone of the other. The guest pages have their own (guest.css). */
+@import './theme.css';
+@import './site.css';
+@import './app.css';

@@ -1,0 +1,22 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+.wrangler
+wrangler.live.json
+*.local
+
+# Passwords and keys. Never put them into Git.
+.env
+.env.*
+!.env.example
+.dev.vars*
+
+# Copies of the data
+backups
+*.zip
+
+.DS_Store
+Thumbs.db
+*.log

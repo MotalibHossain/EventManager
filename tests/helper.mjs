@@ -71,7 +71,7 @@ export const png = (n = 0) => Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUg
 export const bi = (en, bn = '') => ({ en, bn });
 export const design = (id = 'desk', name = 'Front desk') => ({ id, name: bi(name), note: bi(''), w: 54, h: 86, font: 'anek', colors: {}, front: [], back: [] });
 export const passes = [{ id: 'member', label: bi('Member', 'সদস্য'), color: '#2f70b5' }, { id: 'guest', label: bi('Guest', 'অতিথি'), color: '#7152a2', free: true }];
-export const event = (more = {}) => ({ title: bi('Annual Reunion 2027', 'বার্ষিক পুনর্মিলনী ২০২৭'), type: bi('Reunion'), date: '2027-01-08', time: '10:00', venue: bi('Community Hall', 'কমিউনিটি হল'), fee: 500, org: bi('Green Valley Alumni Club'), orgShort: bi('GVA'), contact: '', logo: null, passTypes: passes, plan: [], todo: [], budget: [], page: { code: '', on: false }, ...more });
+export const event = (more = {}) => ({ title: bi('Annual Reunion 2027', 'বার্ষিক পুনর্মিলনী ২০২৭'), type: bi('Reunion'), date: '2027-01-08', time: '10:00', venue: bi('Community Hall', 'কমিউনিটি হল'), fee: 500, org: bi('Green Valley Alumni Club'), orgShort: bi('GVA'), contact: '', logo: null, passTypes: passes, plan: [], todo: [], budget: [], page: { code: '', on: false }, /* Emptied on purpose: these events do not collect payments. */ paymentMethods: [], ...more });
 
 /** A mail server that only listens. Every letter it was given stands in `letters`. */
 export function mailServer() {

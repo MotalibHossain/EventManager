@@ -5,8 +5,10 @@ import { go, usePathname, useSearchParams } from '@/client/router';
 import { badgeOf } from '@/lib/card-data';
 import { CORE_FIELDS } from '@/lib/defaults';
 import { reason, uploadLogo, uploadSignature } from '@/lib/photos';
+import { FIRST_WAYS } from '@/lib/pay';
+import { newKey } from '@/lib/plans';
 import { bi } from '@/lib/text';
-import type { Field, PassType, Shared, Signer } from '@/lib/types';
+import type { EventData, Field, PassType, PaymentMethod, Shared, Signer } from '@/lib/types';
 import { useApp, useAutosave } from './app';
 import type { IconName } from './icons';
 import { BiFact, BiLines, Columns, Fact, Icon, IconButton, TextFact, Tick } from './ui';
@@ -179,6 +181,37 @@ export function FieldsForm({ value: v, send }: P) {
       </ul>
       <button className="btn btn-sm self-start" onClick={() => setList([...list, { key: `f${Date.now().toString(36)}`, label: bi(), list: true, own: true }])}><Icon name="plus" />{t('Add a detail', 'নতুন তথ্য যোগ করুন')}</button>
       <p className="hint">{t('For example T-shirt size. You can then fill it in for each person and print it on the card.', 'যেমন টি-শার্টের মাপ। এরপর প্রত্যেকের জন্য তা লেখা ও কার্ডে ছাপা যাবে।')}</p>
+    </>
+  );
+}
+
+/** How members can pay. Under Event details and in the settings of a registration form. */
+export function PaymentMethodsForm({ value: v, send }: { value: EventData; send: (p: Partial<EventData>) => Promise<unknown> }) {
+  const { t, say } = useApp(), methods = v.paymentMethods ?? FIRST_WAYS;
+  const [list, setList, sendNow] = useAutosave<PaymentMethod[]>(methods, paymentMethods => send({ paymentMethods }));
+  const put = (i: number, x: Partial<PaymentMethod>) => setList(list.map((y, n) => (n === i ? { ...y, ...x } : y)));
+  return (
+    <>
+      {list.length > 0 && (
+        <ul className="flex flex-col gap-4">
+          {list.map((x, i) => (
+            <li key={x.id} className="rounded-xl border border-line p-4">
+              <div className="mb-3 flex items-center gap-2.5">
+                <div className="min-w-0 flex-1"><BiLines className="font-semibold" label={t('Method name', 'মাধ্যমের নাম')} placeholder={t('e.g. bKash, Bank Transfer', 'যেমন বিকাশ, ব্যাংক ট্রান্সফার')} value={x.name} onChange={name => put(i, { name })} onBlur={sendNow} /></div>
+                <IconButton icon="trash" tone="red" label={t(`Remove ${say(x.name)}`, `${say(x.name)} মুছুন`)} onClick={() => { setList(list.filter((_, n) => n !== i)); sendNow(); }} />
+              </div>
+              <div className="flex flex-col gap-3">
+                <div><BiLines label={t('Account details', 'অ্যাকাউন্টের তথ্য')} placeholder={t('Mobile number, or account name, number, bank and branch', 'মোবাইল নম্বর, অথবা অ্যাকাউন্টের নাম, নম্বর, ব্যাংক ও শাখা')} value={x.details} onChange={details => put(i, { details })} onBlur={sendNow} /></div>
+                <div><BiLines label={t('Instructions', 'নির্দেশনা')} placeholder={t('How to send the payment', 'কীভাবে পেমেন্ট পাঠাবেন')} value={x.instructions} onChange={instructions => put(i, { instructions })} onBlur={sendNow} /></div>
+                <Tick label={t('Handed over in person (no transaction ID)', 'হাতে হাতে দেওয়া হয় (লেনদেন আইডি লাগে না)')} checked={x.cash === true} onChange={cash => put(i, { cash })} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-1.5">{FIRST_WAYS.filter(x => !list.some(y => y.name.en === x.name.en)).map(x => <button key={x.name.en} type="button" className="chip" onClick={() => setList([...list, { ...x, id: newKey() }])}><Icon name="plus" size={12} />{say(x.name)}</button>)}</div>
+      <button className="btn btn-sm self-start" onClick={() => setList([...list, { id: newKey(), name: bi(), details: bi(), instructions: bi() }])}><Icon name="plus" />{t('Add a payment method', 'পেমেন্ট মাধ্যম যোগ করুন')}</button>
+      {!list.length && <p className="hint">{t('No payment methods configured yet. Add bKash, Rocket, bank transfer or other methods.', 'এখনো কোনো পেমেন্ট মাধ্যম যোগ হয়নি। বিকাশ, রকেট, ব্যাংক ট্রান্সফার বা অন্য মাধ্যম যোগ করুন।')}</p>}
     </>
   );
 }

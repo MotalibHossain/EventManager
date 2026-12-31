@@ -22,13 +22,13 @@ const WORDS = 40_000, WITH_FILE = 12_000_000;
 
 type State = 'open' | 'done' | 'over' | 'full' | 'often';
 const payOf = (e: Open['e'], lang: Lang, persons: number, fee: number, typed: Record<string, string>): Pay => ({
-  fee, persons, least: leastOf(persons, fee), extra: extraOf(amountTyped(typed['pay-amount'] ?? '') ?? 0, persons, fee), today: today(), most: MOST_FILE, money: n => money(n)[lang], number: n => digits(n)[lang],
+  fee, note: say(e.payment, lang), persons, least: leastOf(persons, fee), extra: extraOf(amountTyped(typed['pay-amount'] ?? '') ?? 0, persons, fee), today: today(), most: MOST_FILE, money: n => money(n)[lang], number: n => digits(n)[lang],
   ways: waysOf(e).map(m => ({ id: m.id, name: say(m.name, lang), details: say(m.details, lang), how: say(m.instructions, lang), cash: m.cash === true })),
 });
 /** The page as the committee designed it. */
 function drawn(f: Open, s: Scene, at: string, origin: string, state: State, typed: Record<string, string> = {}, wrong: string[] = [], logo?: string) {
   const { e, design: d } = f, { lang } = s, fieldOf = (key: string) => say(e.fields?.find(x => x.key === key)?.label, lang), words = (key: string) => (key === 'department' ? f.departments : key === 'district' ? f.districts : null);
-  return <RegisterPage {...s} {...shownOf(e, s, at)} state={state} typed={typed} wrong={wrong} most={MOST} origin={origin} number={n => digits(n)[lang]} color={d.color} logo={logo} columns={d.columns} pay={paysHere(e, d) ? payOf(e, lang, d.items.some(x => x.key === 'persons') ? Math.min(MOST, Math.max(1, Number(typed.persons) || 1)) : 1, e.fee, typed) : null}
+  return <RegisterPage {...s} {...shownOf(e, s, at)} state={state} typed={typed} wrong={wrong} most={MOST} origin={origin} number={n => digits(n)[lang]} color={d.color} logo={logo} columns={d.columns} pay={d.pay && Number(e.fee) > 0 ? payOf(e, lang, d.items.some(x => x.key === 'persons') ? Math.min(MOST, Math.max(1, Number(typed.persons) || 1)) : 1, e.fee, typed) : null}
     fee={d.pay && e.fee ? money(e.fee)[lang] : ''} payment={d.pay ? say(e.payment, lang) : ''} heading={say(d.title, lang)} intro={say(d.intro, lang)} press={say(d.button, lang)} thanks={say(d.thanks, lang)} after={say(d.after, lang)} again={d.again}
     boxes={d.items.map(x => ({ key: x.key, kind: x.kind, must: x.must, label: say(x.label, lang) || fieldOf(x.key), hint: say(x.hint, lang), options: x.key === 'blood' ? BLOOD.map(b => ({ value: b, label: b })) : x.options.map(o => ({ value: optionValue(o), label: optionText(o, lang) })), words: words(x.key)?.map(w => say(w, lang)), cols: x.cols }))} />;
 }

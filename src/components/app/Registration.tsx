@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { regForm, removeRegForm, setRegForm } from '@/client/api';
+import { regForms, removeRegForm, setRegForm } from '@/client/api';
 import { ALWAYS, autoKey, COLOURS, columnsOf, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText, spanOf } from '@/lib/form';
 import { TEMPLATES } from '@/lib/form-templates';
 import { pathOf } from '@/lib/link';
-import { waysOf } from '@/lib/pay';
+import { unfinished, waysOf } from '@/lib/pay';
 import { wish } from '@/lib/short';
 import { bi, dateParts, langOfText, say as sayIn, timeText, toLatinDigits, today } from '@/lib/text';
-import type { Field as Detail, FormDesign, FormItem, FormKind, RegForm as RegFormType } from '@/lib/types';
-import { useApp } from './app';
+import type { Field as Detail, FormDesign, FormItem, FormKind, RegForm as RegFormType, RegFormRow } from '@/lib/types';
+import { useApp, useAutosave } from './app';
 import { useEvent, useOrigin } from './event';
 import { Preview } from './RegWindow';
+import { PaymentMethodsForm } from './SharedForms';
 import { SharedNote, useShared } from './ShortLinks';
 import { BiField, Dialog, Empty, Field, Icon, IconButton, Select, TextField, Tick } from './ui';
 
@@ -22,6 +23,8 @@ type RightTab = 'field' | 'settings';
 export function Registration() {
   const { t, say, lang, note, save, ask } = useApp(), { event, people, change } = useEvent(), e = event.data;
   const kinds = useKindsMap();
+  // All forms of the event, and the one that is open: `f` as it is saved (no code = not saved yet), `d` as it is being designed.
+  const [forms, setForms] = useState<RegFormRow[]>([]);
   const [f, setF] = useState<RegFormType | null>(null), [d, setD] = useState<FormDesign | null>(null);
   const [view, setView] = useState<View>('list'), [rightTab, setRightTab] = useState<RightTab>('field');
   const [busy, setBusy] = useState(false), [changed, setChanged] = useState(false);
@@ -32,12 +35,10 @@ export function Registration() {
 
   useEffect(() => {
     let on = true;
-    save(regForm(event.id)).then(r => {
+    save(regForms(event.id)).then(r => {
       if (!on) return;
       setLoading(false);
-      if (!r) return;
-      setF(r);
-      if (r.code && r.design) setD(r.design);
+      if (r) setForms(r);
     });
     return () => { on = false; };
   }, []);
@@ -46,7 +47,9 @@ export function Registration() {
 
   const fieldsFor = (form: FormDesign): Detail[] => {
     const asked = new Map(form.items.filter(x => x.kind !== 'note' && !isCore(x.key)).map(x => [x.key, x]));
-    const kept = e.fields.filter(x => !x.form || asked.has(x.key) || people.some(p => p.data[x.key])).map(x => (x.form && asked.has(x.key) ? { ...x, label: asked.get(x.key)!.label } : x));
+    // What another form of this event asks for has to stay as well.
+    const others = new Set(forms.filter(x => x.code !== f?.code).flatMap(x => x.design?.items.map(y => y.key) ?? x.ask));
+    const kept = e.fields.filter(x => !x.form || asked.has(x.key) || others.has(x.key) || people.some(p => p.data[x.key])).map(x => (x.form && asked.has(x.key) ? { ...x, label: asked.get(x.key)!.label } : x));
     return [...kept, ...[...asked.values()].filter(x => !e.fields.some(y => y.key === x.key)).map(x => ({ key: x.key, label: x.label, list: false, own: true, form: true }))];
   };
 
@@ -58,13 +61,15 @@ export function Registration() {
     setBusy(true);
     const fields = fieldsFor(d);
     if (JSON.stringify(fields) !== JSON.stringify(e.fields)) await change({ fields });
-    const r = await save(setRegForm(event.id, { design: d, ...(on === undefined ? {} : { on }) }));
+    const r = await save(setRegForm(event.id, { design: d, ...(on === undefined ? {} : { on }) }, f?.code || null));
     setBusy(false);
-    if (r) { setF(r); setD(r.design); setChanged(false); }
+    if (r) { setForms(l => (l.some(x => x.code === r.code) ? l.map(x => (x.code === r.code ? { ...x, ...r } : x)) : [...l, { ...r, made: new Date().toISOString(), count: 0 }])); setF(r); setD(r.design); setChanged(false); }
     return r;
   };
 
+  /** A new form beside the others. It stands in the list once it is saved. */
   const start = (x: FormDesign) => {
+    setF({ code: '', on: false, ask: [], design: null });
     setD(structuredClone(x));
     setChanged(true);
     setShowTemplate(false);
@@ -73,16 +78,13 @@ export function Registration() {
     setSelectedField(null);
   };
 
-  const openEditor = () => {
-    if (f && (f.design || f.code)) {
-      setD(f.design ?? fromAsk(f.ask, e.fields));
-      setChanged(false);
-      setView('editor');
-      setRightTab('field');
-      setSelectedField(null);
-    } else {
-      setShowTemplate(true);
-    }
+  const openEditor = (x: RegFormRow) => {
+    setF(x);
+    setD(x.design ?? fromAsk(x.ask, e.fields));
+    setChanged(false);
+    setView('editor');
+    setRightTab('field');
+    setSelectedField(null);
   };
 
   const backToList = async () => {
@@ -97,17 +99,18 @@ export function Registration() {
   const publish = async () => { if (await store(true)) note(t('Form published', 'ফর্ম প্রকাশিত হয়েছে')); };
   const unpublish = async () => { if (await store(false)) note(t('Form unpublished', 'ফর্ম অপ্রকাশিত করা হয়েছে')); };
 
-  const remove = async () => {
+  const remove = async (x: RegFormRow) => {
     if (!(await ask(t('Delete this registration form?', 'এই নিবন্ধন ফর্মটি মুছে ফেলবেন?'), t('Yes, delete', 'হ্যাঁ, মুছুন'), { red: true, text: t('The form, its settings and its link are deleted for good, also the links with which members see their payment status. The people who registered, their answers and their payments stay.', 'ফর্ম, এর সেটিংস ও লিংক স্থায়ীভাবে মুছে যাবে, সদস্যদের পেমেন্টের অবস্থা দেখার লিংকও। যাঁরা নিবন্ধন করেছেন, তাঁদের উত্তর ও পেমেন্ট থাকবে।') }))) return;
     setBusy(true);
-    const done = await save(removeRegForm(event.id));
+    const done = await save(removeRegForm(event.id, x.code));
     setBusy(false);
     if (!done) return;
-    setF(o => o && { ...o, code: '', on: false, design: null }); setD(null); setChanged(false);
+    setForms(l => l.filter(y => y.code !== x.code)); setF(null); setD(null); setChanged(false);
     note(t('Form deleted', 'ফর্ম মুছে ফেলা হয়েছে'));
   };
 
-  const online = people.filter(p => p.data.viaForm === 'yes').length;
+  const online = forms.find(x => x.code === f?.code)?.count ?? 0;
+  const published = forms.filter(x => x.on).length, all = people.filter(p => p.data.viaForm === 'yes').length;
 
   if (loading) return <main className="mx-auto max-w-[60rem] px-4 py-10 sm:px-6"><p className="hint" role="status">{t('Loading…', 'লোড হচ্ছে…')}</p></main>;
 
@@ -258,6 +261,9 @@ export function Registration() {
                   {addBelowName ? t(`Add field below "${addBelowName}"`, `"${addBelowName}" এর নিচে ফিল্ড যোগ করুন`) : t('Add field', 'ফিল্ড যোগ করুন')}
                 </button>
 
+                {/* What the visitor pays, and how */}
+                <PayCard d={d} open={() => { setRightTab('settings'); setTimeout(() => document.getElementById('form-payment')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }} />
+
                 {/* Submit button preview */}
                 <div className="mt-2 flex flex-col items-center gap-2">
                   <span className="inline-flex rounded-lg bg-blue px-8 py-2.5 text-[0.92rem] font-semibold text-white shadow-sm">{say(d.button) || t('Send application', 'আবেদন পাঠান')}</span>
@@ -324,22 +330,22 @@ export function Registration() {
       <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-line bg-white px-5 py-3">
         <div className="flex items-center gap-2">
           <Icon name="sheet" size={16} className="text-soft" />
-          <span className="text-[0.9rem]"><strong className="tabular-nums">{f?.code ? 1 : 0}</strong> {t('form', 'ফর্ম')}</span>
+          <span className="text-[0.9rem]"><strong className="tabular-nums">{forms.length}</strong> {forms.length === 1 ? t('form', 'ফর্ম') : t('forms', 'ফর্ম')}</span>
         </div>
         <span className="hidden h-4 w-px bg-line sm:block" aria-hidden />
         <div className="flex items-center gap-2">
-          <span className={`size-2 rounded-full ${f?.on ? 'bg-green' : 'bg-soft/40'}`} />
-          <span className="text-[0.9rem]">{f?.on ? t('Published', 'প্রকাশিত') : t('Not published', 'প্রকাশিত নয়')}</span>
+          <span className={`size-2 rounded-full ${published ? 'bg-green' : 'bg-soft/40'}`} />
+          <span className="text-[0.9rem]"><strong className="tabular-nums">{published}</strong> {t('published', 'প্রকাশিত')}</span>
         </div>
         <span className="hidden h-4 w-px bg-line sm:block" aria-hidden />
         <div className="flex items-center gap-2">
           <Icon name="people" size={16} className="text-soft" />
-          <span className="text-[0.9rem]"><strong className="tabular-nums">{online}</strong> {t('submissions', 'জমা')}</span>
+          <span className="text-[0.9rem]"><strong className="tabular-nums">{all}</strong> {t('submissions', 'জমা')}</span>
         </div>
       </div>
 
       {/* Forms table or empty state */}
-      {f?.code ? (
+      {forms.length ? (
         <div className="panel overflow-x-auto">
           <table className="w-full border-separate border-spacing-0">
             <thead>
@@ -348,43 +354,40 @@ export function Registration() {
                 <th className="border-b border-line bg-white px-4 py-3 text-left text-[0.9rem] font-semibold text-soft">{t('Status', 'অবস্থা')}</th>
                 <th className="border-b border-line bg-white px-4 py-3 text-left text-[0.9rem] font-semibold text-soft">{t('Questions', 'প্রশ্ন')}</th>
                 <th className="border-b border-line bg-white px-4 py-3 text-left text-[0.9rem] font-semibold text-soft">{t('Submissions', 'জমা')}</th>
-                <th className="border-b border-line bg-white px-4 py-3 text-left text-[0.9rem] font-semibold text-soft max-sm:hidden">{t('Updated', 'সর্বশেষ')}</th>
+                <th className="border-b border-line bg-white px-4 py-3 text-left text-[0.9rem] font-semibold text-soft max-sm:hidden">{t('Created', 'তৈরি')}</th>
                 <th className="border-b border-line bg-white px-4 py-3 text-right text-[0.9rem] font-semibold text-soft">{t('Actions', 'কাজ')}</th>
               </tr>
             </thead>
             <tbody>
-              <tr className="group hover:bg-pale">
+              {forms.map(x => <tr key={x.code} className="group hover:bg-pale">
                 <td className="border-b border-line/70 px-4 py-3 align-middle">
                   <div className="flex items-center gap-3">
                     <span className="grid size-9 place-items-center rounded-lg bg-blue-tint"><Icon name="sheet" size={18} className="text-blue-deep" /></span>
                     <div className="flex flex-col">
-                      <span className="font-semibold">{say(d?.title || f.design?.title) || say(e.title) || t('Registration', 'নিবন্ধন')}</span>
-                      <span className="text-[0.85rem] text-soft">#{f.code.slice(0, 6)}</span>
+                      <span className="font-semibold">{say(x.design?.title) || say(e.title) || t('Registration', 'নিবন্ধন')}</span>
+                      <span className="text-[0.85rem] text-soft">#{x.code.slice(0, 6)}</span>
                     </div>
                   </div>
                 </td>
                 <td className="border-b border-line/70 px-4 py-3 align-middle">
-                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.82rem] font-semibold ${f.on ? 'bg-green-wash text-green' : 'bg-ground text-soft'}`}>
-                    {f.on ? t('Published', 'প্রকাশিত') : t('Draft', 'খসড়া')}
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.82rem] font-semibold ${x.on ? 'bg-green-wash text-green' : 'bg-ground text-soft'}`}>
+                    {x.on ? t('Published', 'প্রকাশিত') : t('Draft', 'খসড়া')}
                   </span>
                 </td>
-                <td className="border-b border-line/70 px-4 py-3 align-middle tabular-nums">{(f.design ?? d)?.items.filter(x => x.kind !== 'note').length ?? 0}</td>
+                <td className="border-b border-line/70 px-4 py-3 align-middle tabular-nums">{(x.design ?? fromAsk(x.ask, e.fields)).items.filter(y => y.kind !== 'note').length}</td>
                 <td className="border-b border-line/70 px-4 py-3 align-middle">
-                  <div className="flex flex-col">
-                    <span className="tabular-nums">{online}</span>
-                    {online > 0 && <span className="text-[0.82rem] text-soft">{t('Last registered', 'সর্বশেষ নিবন্ধিত')}</span>}
-                  </div>
+                  <span className="tabular-nums">{x.count}</span>
                 </td>
-                <td className="border-b border-line/70 px-4 py-3 align-middle text-[0.9rem] text-soft max-sm:hidden">{event.updatedAt ? new Date(event.updatedAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
+                <td className="border-b border-line/70 px-4 py-3 align-middle text-[0.9rem] text-soft max-sm:hidden">{x.made ? new Date(x.made).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
                 <td className="border-b border-line/70 px-4 py-3 align-middle">
                   <div className="flex justify-end gap-2">
-                    {f.on && f.code && <button className="btn btn-sm" onClick={() => { if (!d && f.design) setD(f.design); setShowShare(true); }}><Icon name="share" size={14} />{t('Share', 'শেয়ার')}</button>}
-                    <button className="btn btn-sm" onClick={openEditor}><Icon name="edit" size={14} />{t('Edit', 'সম্পাদনা')}</button>
-                    <button className="btn btn-sm" onClick={() => { openEditor(); setTimeout(() => setRightTab('settings'), 50); }}><Icon name="settings" size={14} />{t('Settings', 'সেটিংস')}</button>
-                    <button className="btn btn-sm btn-red" disabled={busy} onClick={remove}><Icon name="trash" size={14} />{t('Delete', 'মুছুন')}</button>
+                    {x.on && <button className="btn btn-sm" onClick={() => { setF(x); setD(x.design ?? fromAsk(x.ask, e.fields)); setShowShare(true); }}><Icon name="share" size={14} />{t('Share', 'শেয়ার')}</button>}
+                    <button className="btn btn-sm" onClick={() => openEditor(x)}><Icon name="edit" size={14} />{t('Edit', 'সম্পাদনা')}</button>
+                    <button className="btn btn-sm" onClick={() => { openEditor(x); setTimeout(() => setRightTab('settings'), 50); }}><Icon name="settings" size={14} />{t('Settings', 'সেটিংস')}</button>
+                    <button className="btn btn-sm btn-red" disabled={busy} onClick={() => remove(x)}><Icon name="trash" size={14} />{t('Delete', 'মুছুন')}</button>
                   </div>
                 </td>
-              </tr>
+              </tr>)}
             </tbody>
           </table>
         </div>
@@ -523,7 +526,7 @@ function FieldSettingsPanel({ item: x, put, kinds, index, total, columns, onRemo
 // ===================== SETTINGS PANEL (right sidebar) =====================
 
 function SettingsPanel({ d, edit }: { d: FormDesign; edit: (x: Partial<FormDesign>) => void }) {
-  const { t } = useApp(), e = useEvent().event.data, ways = waysOf(e).length;
+  const { t } = useApp(), { event, change } = useEvent(), e = event.data;
   return (
     <div className="flex flex-col gap-5">
       {/* Design */}
@@ -544,15 +547,45 @@ function SettingsPanel({ d, edit }: { d: FormDesign; edit: (x: Partial<FormDesig
         <BiField label={t('More text', 'আরো লেখা')} lines={2} value={d.after} onChange={after => edit({ after })} />
       </div>
 
+      {/* Payment */}
+      <div id="form-payment" className="flex scroll-mt-4 flex-col gap-4 border-t border-line pt-4">
+        <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Payment', 'পেমেন্ট')}</p>
+        <Tick label={t('Collect payment with this form', 'এই ফর্মে পেমেন্ট নিন')} hint={t('Turn this off when this form needs no payment. Then it shows no fee and asks for nothing.', 'এই ফর্মে পেমেন্ট না লাগলে বন্ধ করুন। তখন ফি দেখাবে না, কিছু চাওয়াও হবে না।')} checked={d.pay} onChange={pay => edit({ pay })} />
+        {d.pay && <>
+          <p className="hint rounded-lg bg-blue-wash px-3 py-2">{t('The fee and the methods belong to the event: they are saved at once and are the same in all its forms.', 'ফি ও মাধ্যমগুলো অনুষ্ঠানের: সঙ্গে সঙ্গে সংরক্ষণ হয় এবং সব ফর্মে একই থাকে।')}</p>
+          <FeeField fee={e.fee} send={fee => change({ fee })} />
+          <PaymentMethodsForm value={e} send={change} />
+        </>}
+      </div>
+
       {/* Rules */}
       <div className="flex flex-col gap-4 border-t border-line pt-4">
         <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Rules', 'নিয়ম')}</p>
         <TextField label={t('Last day to register', 'নিবন্ধনের শেষ দিন')} type="date" min={today()} value={d.until} onChange={until => edit({ until })} hint={t('Empty: until the day of the event.', 'ফাঁকা রাখলে: অনুষ্ঠানের দিন পর্যন্ত।')} />
         <TextField label={t('Most registrations', 'সর্বোচ্চ নিবন্ধন')} inputMode="numeric" value={d.most ? String(d.most) : ''} placeholder={t('No limit', 'সীমা নেই')} onChange={x => edit({ most: Math.min(5000, Number(toLatinDigits(x).replace(/\D/g, '')) || 0) })} hint={t('The form closes by itself when it is reached.', 'সংখ্যা পূর্ণ হলে ফর্ম নিজে থেকে বন্ধ হয়।')} />
         <Tick label={t('I check each registration first', 'প্রতিটি নিবন্ধন আগে আমি দেখব')} hint={t('New people come as "Not participating".', 'নতুন নাম "অংশ নিচ্ছেন না" হিসেবে আসবে।')} checked={d.check} onChange={check => edit({ check })} />
-        <Tick label={t('Show the fee and how to pay', 'ফি ও টাকা দেওয়ার নিয়ম দেখান')} hint={!e.fee ? t('This event has no fee yet. Set it under Event details.', 'এই অনুষ্ঠানের ফি দেওয়া হয়নি। অনুষ্ঠানের তথ্যে লিখুন।') : ways ? t('The form also asks for the payment: method, amount, transaction ID and receipt.', 'ফর্মে পেমেন্টও চাওয়া হবে: মাধ্যম, পরিমাণ, লেনদেন আইডি ও রসিদ।') : t('To collect payments with the form, add payment methods under Event details.', 'ফর্মে পেমেন্ট নিতে অনুষ্ঠানের তথ্যে পেমেন্ট মাধ্যম যোগ করুন।')} checked={d.pay} onChange={pay => edit({ pay })} />
         <Tick label={t('Offer to register another person', 'আরেকজনের নিবন্ধনের সুযোগ দিন')} checked={d.again} onChange={again => edit({ again })} />
       </div>
+    </div>
+  );
+}
+
+function FeeField({ fee, send }: { fee: number; send: (fee: number) => Promise<unknown> }) {
+  const { t } = useApp(), [v, set] = useAutosave(String(fee || ''), x => send(Number(x) || 0));
+  return <TextField label={t('Fee per person (৳)', 'জনপ্রতি ফি (৳)')} inputMode="numeric" value={v} placeholder={t('Free', 'ফ্রি')} onChange={x => set(toLatinDigits(x).replace(/\D/g, '').slice(0, 7))} />;
+}
+
+/** The payment part of the form, as a card under the fields: what is asked, or what is still missing for it. */
+function PayCard({ d, open }: { d: FormDesign; open: () => void }) {
+  const { t, say } = useApp(), e = useEvent().event.data, ways = waysOf(e), missing = unfinished(e), ready = d.pay && e.fee > 0 && ways.length > 0 && !missing.length;
+  return (
+    <div className={`flex flex-wrap items-center gap-3 rounded-xl border bg-white px-4 py-3 ${ready || !d.pay ? 'border-line' : 'border-amber'}`}>
+      <Icon name="wallet" size={18} className={ready || !d.pay ? 'text-soft' : 'text-amber'} />
+      <span className="flex min-w-0 flex-[1_1_14rem] flex-col">
+        <span className="font-semibold">{t('Payment', 'পেমেন্ট')}</span>
+        <span className="hint">{!d.pay ? t('Turned off for this form.', 'এই ফর্মে বন্ধ আছে।') : !e.fee ? t('No fee yet, so nothing is asked.', 'ফি দেওয়া হয়নি, তাই কিছু চাওয়া হবে না।') : !ways.length ? t(`Only the total (৳${e.fee} per person) is shown. Add a payment method to also collect the transaction ID and receipt.`, 'শুধু মোট টাকা দেখানো হচ্ছে। লেনদেন আইডি ও রসিদ নিতে একটি পেমেন্ট মাধ্যম যোগ করুন।') : missing.length ? t(`Works already, but members cannot see where to send the money. Add the number or account for: ${missing.map(w => say(w.name)).join(', ')}.`, `চালু আছে, কিন্তু কোথায় টাকা পাঠাতে হবে তা সদস্যরা দেখছেন না। নম্বর বা অ্যাকাউন্ট লিখুন: ${missing.map(w => say(w.name)).join(', ')}।`) : t(`৳${e.fee} per person: ${ways.map(w => say(w.name)).join(', ')}. Asks for the amount, transaction ID and receipt.`, `জনপ্রতি ৳${e.fee}: ${ways.map(w => say(w.name)).join(', ')}। পরিমাণ, লেনদেন আইডি ও রসিদ চাওয়া হবে।`)}</span>
+      </span>
+      <button type="button" className={`btn btn-sm max-lg:hidden ${ready || !d.pay ? '' : 'btn-main'}`} onClick={open}>{ready || !d.pay ? t('Change', 'বদলান') : t('Set up payment', 'পেমেন্ট ঠিক করুন')}</button>
     </div>
   );
 }

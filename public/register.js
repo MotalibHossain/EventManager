@@ -9,6 +9,12 @@
   const money = n => local(`৳${n.toLocaleString('en-IN')}`), round = n => Math.round(n * 100) / 100, put = (name, text) => { for (const x of form.querySelectorAll(`[data-sum="${name}"]`)) x.textContent = text; };
   const count = () => Math.max(1, Number(persons ? persons.value : box.dataset.persons) || 1), least = () => round(count() * fee);
   const typed = () => { const v = latin(amount.value).replace(/[৳,\s]/g, ''); return /^\d{1,8}(\.\d{1,2})?$/.test(v) ? Number(v) : NaN; };
+  // Without methods to pay there is only the sum.
+  if (!amount) {
+    const show = () => { put('persons', local(count())); put('total', money(least())); };
+    persons?.addEventListener('change', show); addEventListener('pageshow', show);
+    return show();
+  }
   let before = least();
 
   const sum = () => {

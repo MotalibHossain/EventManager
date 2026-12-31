@@ -108,6 +108,9 @@ export type FormDesign = {
 /** The registration form of an event. `ask`: the details it asks for besides name and mobile, while there is no design. */
 export type RegForm = { code: string; on: boolean; ask: string[]; design: FormDesign | null };
 
+/** A form in the list of forms: when it was made, and how many people came through it. */
+export type RegFormRow = RegForm & { made: string; count: number };
+
 /** A payment method configured by the administrator. */
 export type PaymentMethod = { id: string; name: Bi; /** Mobile banking number, bank account, etc. */ details: Bi; /** Extra instructions for this method. */ instructions: Bi; /** Handed over in person, so there is no transaction ID. */ cash?: boolean };
 /** A payment submission from a member. */

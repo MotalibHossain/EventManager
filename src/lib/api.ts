@@ -1,6 +1,6 @@
 import type { Bi, CardEdit, Crop, Design, Photo } from '@/cards/types';
 import type { Site } from './site';
-import type { BudgetLine, EventData, EventRow, Known, MoneyItem, PaymentSubmission, Person, PersonData, PlanItem, FormDesign, RegForm, Settings, Todo } from './types';
+import type { BudgetLine, EventData, EventRow, Known, MoneyItem, PaymentSubmission, Person, PersonData, PlanItem, FormDesign, RegForm, RegFormRow, Settings, Todo } from './types';
 
 // Everything the pages can ask the website to do, in one list. The server keeps to it (src/server/api.ts) and the pages
 // call it (src/client/api.ts), so a mistake between the two is found while building.
@@ -86,10 +86,12 @@ export type Api = {
   copyPeople(from: string, to: string): { people: Person[]; added: number };
   markArrived(code: string, on: boolean): string | null;
   // The registration form
+  /** The oldest form of the event. */
   regForm(event: string): RegForm;
-  setRegForm(event: string, change: { on?: boolean; ask?: string[]; design?: FormDesign }): RegForm;
-  /** The form and its link go. Whoever registered, and what they paid, stays. */
-  removeRegForm(event: string): Done;
+  regForms(event: string): RegFormRow[];
+  setRegForm(event: string, change: { on?: boolean; ask?: string[]; design?: FormDesign }, /** Which form. null = make another one, missing = the oldest. */ code?: string | null): RegForm;
+  /** One form and its link go. Whoever registered, and what they paid, stays. */
+  removeRegForm(event: string, code: string): Done;
   /** The page as visitors would see it, without saving anything. */
   previewForm(event: string, design: FormDesign, lang: 'en' | 'bn', state: 'open' | 'done'): string;
   // Short links that were made already: the whole address, and the short one for it

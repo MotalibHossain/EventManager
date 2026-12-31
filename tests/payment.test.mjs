@@ -22,7 +22,8 @@ test('the form shows the fee, the methods and the boxes of the payment, only whe
   for (const x of [/multipart\/form-data/, /name="pay-method"/, /name="pay-ref"/, /name="pay-amount"/, /name="pay-date"/, /name="pay-proof"/, />bKash</, /01800000000/, /Use Send Money/, /৳500/, /src="\/register\.js"/]) assert.match(html, x);
   assert.doesNotMatch(html, /Nameless/); assert.equal((await site.visitor().fetch('/register.js')).status, 200); assert.match(await text(site.visitor().fetch(`/r/${code}?l=bn`)), /বিকাশ/);
   for (const [more, design] of [[{ fee: 0 }, {}], [{ paymentMethods: [] }, {}], [{}, { pay: false }]]) {
-    const [e, c] = await make(more, design); assert.doesNotMatch(await text(site.visitor().fetch(`/r/${c}?l=en`)), /name="pay-|register\.js/);
+    const [e, c] = await make(more, design); assert.doesNotMatch(await text(site.visitor().fetch(`/r/${c}?l=en`)), /name="pay-/);
+    if (more.paymentMethods) assert.match(await text(site.visitor().fetch(`/r/${c}?l=en`)), /Total to pay[\s\S]*data-sum="total">৳500/, 'the total shows also without methods');
     const r = await site.visitor().fetch(`/r/${c}?l=en`, { method: 'POST', body: new URLSearchParams({ name: 'Without Payment', mobile: '01811110099' }) }); assert.equal(r.status, 303); assert.doesNotMatch(r.headers.get('location'), /p=/); assert.equal((await bundle(e)).paymentSubmissions.length, 0);
   }
   assert.match(await v.call('previewForm', id, DESIGN, 'en', 'open'), /name="pay-method"/);
@@ -95,8 +96,30 @@ test('columns: what was chosen is saved, and every class of the page stands in i
 });
 
 test('a deleted form takes its link along; people and payments stay', async () => {
-  const b = await bundle(); assert.ok(b.people.length && b.paymentSubmissions.length); await v.call('removeRegForm', id);
+  const b = await bundle(); assert.ok(b.people.length && b.paymentSubmissions.length); await v.call('removeRegForm', id, code);
   assert.deepEqual(await v.call('regForm', id).then(f => [f.code, f.on, f.design]), ['', false, null]); assert.equal((await site.visitor().fetch(`/r/${code}`)).status, 404); assert.equal((await send(good(90))).status, 404);
   const now = await bundle(); assert.deepEqual([now.people, now.paymentSubmissions], [b.people, b.paymentSubmissions]);
   const next = await v.call('setRegForm', id, { on: true, design: DESIGN }); assert.notEqual(next.code, code); assert.equal((await site.visitor().fetch(`/r/${next.code}`)).status, 200);
+});
+
+test('an event has several forms, each with its own link, settings and places', async () => {
+  const [e, one] = await make({ fee: 0 }, { title: bi('For members'), most: 1 }), two = await v.call('setRegForm', e, { on: true, design: { ...DESIGN, title: bi('For guests'), most: 1 } }, null); assert.notEqual(two.code, one);
+  const reg = (c, n) => site.visitor().fetch(`/r/${c}?l=en`, { method: 'POST', body: new URLSearchParams({ name: `Guest Number${n}`, mobile: `0191111${1000 + n}` }) }), list = () => v.call('regForms', e), look = async c => text(site.visitor().fetch(`/r/${c}?l=en`));
+  assert.match(await look(one), /For members/); assert.match(await look(two.code), /For guests/);
+  // One full form does not close the other.
+  assert.equal((await reg(one, 1)).status, 303); assert.match(await look(one), /The list is full/); assert.doesNotMatch(await look(two.code), /The list is full/); assert.equal((await reg(one, 2)).status, 200); assert.equal((await reg(two.code, 2)).status, 303);
+  assert.deepEqual((await list()).map(f => [f.code, f.design.title.en, f.on, f.count]), [[one, 'For members', true, 1], [two.code, 'For guests', true, 1]]); assert.equal((await bundle(e)).people.length, 2);
+  // A change or a removal touches only the form it is meant for.
+  await v.call('setRegForm', e, { on: false }, two.code); assert.deepEqual((await list()).map(f => f.on), [true, false]);
+  await v.call('removeRegForm', e, one); assert.deepEqual((await list()).map(f => f.code), [two.code]); assert.equal((await site.visitor().fetch(`/r/${one}`)).status, 404); assert.equal((await bundle(e)).people.length, 2);
+  await v.refused('setRegForm', /removed/, e, { on: true }, one); assert.equal((await list()).length, 1);
+});
+
+test('every form of an event with a fee collects the payment by itself, until that is turned off for the form', async () => {
+  const [e, c] = await make({ paymentMethods: undefined, payment: bi('Send to 01900000000') }), html = await text(site.visitor().fetch(`/r/${c}?l=en`)); assert.equal('paymentMethods' in (await bundle(e)).event.data, false);
+  for (const x of [/>Cash</, />bKash</, />Rocket</, />Bank Transfer</, /name="pay-ref"/, /name="pay-proof"/, /Send to 01900000000/]) assert.match(html, x);
+  assert.equal((await send({ name: 'No Payment', mobile: '01811110200' }, null, { to: `/r/${c}?l=en` })).status, 400); assert.equal((await send(good(201, { 'pay-method': 'bkash' }), null, { to: `/r/${c}?l=en` })).status, 303); assert.equal((await bundle(e)).paymentSubmissions[0].method, 'bKash');
+  const free = await v.call('setRegForm', e, { on: true, design: { ...DESIGN, pay: false } }, null), page = await text(site.visitor().fetch(`/r/${free.code}?l=en`)); assert.doesNotMatch(page, /name="pay-|৳500/);
+  assert.equal((await site.visitor().fetch(`/r/${free.code}?l=en`, { method: 'POST', body: new URLSearchParams({ name: 'Free Guest', mobile: '01811110202' }) })).status, 303); assert.match(await text(site.visitor().fetch(`/r/${c}?l=en`)), /name="pay-ref"/, 'the other form still asks');
+  const [, bare] = await make({ paymentMethods: undefined }); assert.match(await text(site.visitor().fetch(`/r/${bare}?l=en`)), /Ask the organisers where to send the money/);
 });

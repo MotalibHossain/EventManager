@@ -1,11 +1,11 @@
 import type { FormKind } from '@/lib/types';
 import { spanOf } from '@/lib/form';
 import { Ask, button, GuestPage, Head, Icon, LINK, type Guest } from './GuestPage';
-import { PayBox, type Pay } from './PayBox';
+import { PayBox, Sum, type Pay } from './PayBox';
 
 type Box = { key: string; kind: FormKind; must: boolean; label: string; hint: string; options: { value: string; label: string }[]; /** Words to finish typing with. */ words?: string[]; /** How many grid columns this field spans (1–4). */ cols?: number };
 type Props = Guest & {
-  origin: string; at: string; title: string; about: string; club: string; own: boolean; when: string; venue: string; map: string; fee: string; payment: string; /** The payment is sent with the form. */ pay: Pay | null; /** Empty texts of the committee get the usual words. */ heading: string; intro: string; press: string; thanks: string; after: string; again: boolean; color: string; /** Another address of the logo, for the preview. */ logo?: string; most: number; boxes: Box[]; number: (n: number) => string; /** Grid columns for the form layout (1–4). */ columns?: number;
+  origin: string; at: string; title: string; about: string; club: string; own: boolean; when: string; venue: string; map: string; fee: string; payment: string; /** What it costs. With methods to pay, the payment is sent with the form. */ pay: Pay | null; /** Empty texts of the committee get the usual words. */ heading: string; intro: string; press: string; thanks: string; after: string; again: boolean; color: string; /** Another address of the logo, for the preview. */ logo?: string; most: number; boxes: Box[]; number: (n: number) => string; /** Grid columns for the form layout (1–4). */ columns?: number;
   state: 'open' | 'done' | 'over' | 'full' | 'often'; /** What was typed when something was not right, and the boxes it concerns. */ typed: Record<string, string>; wrong: string[]; contact?: { number: string; shown: string };
 };
 const BOX = 'block min-h-[2.6rem] w-full rounded-[calc(0.6rem*var(--round))] border-[1.5px] bg-white px-3 py-1.5 text-[1rem] text-ink', PANEL = 'rounded-2xl px-6 pt-5 pb-5.5';
@@ -18,6 +18,7 @@ export function RegisterPage({ at, title, about, club, own, when, venue, map, fe
   const { t, lang } = g, home = lang === 'bn' ? '/bn/' : '/', cols = columns || 2;
   const says: Record<string, string> = { name: t('Please write your full name.', 'আপনার পুরো নাম লিখুন।'), mobile: t('Please check the mobile number.', 'মোবাইল নম্বরটি দেখে নিন।'), email: t('Please check the email address.', 'ইমেইল ঠিকানাটি দেখে নিন।') };
   const usual: Record<string, string> = { name: t('Name', 'নাম'), mobile: t('Mobile', 'মোবাইল') }, more: Record<string, React.InputHTMLAttributes<HTMLInputElement>> = { name: { autoComplete: 'name' }, mobile: { type: 'tel', autoComplete: 'tel', maxLength: 30 }, email: { type: 'email', autoComplete: 'email' }, member_id: { inputMode: 'numeric' }, year: { inputMode: 'numeric' }, name_bn: { lang: 'bn' } };
+  const asks = pay !== null && pay.ways.length > 0;
   const box = (b: Box) => {
     const { key, kind, must } = b, id = `f-${key}`, bad = wrong.includes(key), span = SPAN[spanOf(b, cols)], had = typed[key] ?? '', label = b.label || usual[key] || key, wide = ['long', 'many', 'tick', 'note'].includes(kind) || (kind === 'choice' && b.options.length > 0 && b.options.length < 4);
     if (kind === 'note') return <div key={key} className={`rounded-xl bg-white px-4 py-3 ${SPAN[cols]}`}>{b.label && <h3 className="text-[1.1rem] font-bold">{b.label}</h3>}{b.hint && <p className="whitespace-pre-line text-[0.97rem]">{b.hint}</p>}</div>;
@@ -57,12 +58,13 @@ export function RegisterPage({ at, title, about, club, own, when, venue, map, fe
             {state === 'done' && again && <a className={`${LINK} inline-block`} href={`${at}?l=${lang}`}>{t('Register another person', 'আরেকজনের নিবন্ধন করুন')}</a>}
           </div>
         ) : (
-          <form method="post" action={`${at}?l=${lang}`} encType={pay ? 'multipart/form-data' : undefined} className={`grid gap-x-4 gap-y-3.5 ${GRID[cols]}`}>
+          <form method="post" action={`${at}?l=${lang}`} encType={asks ? 'multipart/form-data' : undefined} className={`grid gap-x-4 gap-y-3.5 ${GRID[cols]}`}>
             <div className={SPAN[cols]}><h2 className="text-[1.5rem]">{heading || t('Your details', 'আপনার তথ্য')}</h2>{intro && <p className="mt-1 whitespace-pre-line text-[0.97rem]">{intro}</p>}</div>
             {wrong.length > 0 && <p role="alert" className={`rounded-lg bg-white px-3.5 py-2.5 text-[0.95rem] font-semibold text-red ${SPAN[cols]}`}>{t('Something is missing or not right. Please look at the marked boxes.', 'কিছু তথ্য বাকি বা ঠিক নেই। চিহ্নিত ঘরগুলো দেখুন।')}</p>}
             {boxes.map(box)}
             <div className="absolute left-[-999rem]" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
-            {pay && <div className={SPAN[cols]}><PayBox t={t} pay={pay} typed={typed} wrong={wrong} /></div>}
+            {pay && asks && <div className={SPAN[cols]}><PayBox t={t} pay={pay} typed={typed} wrong={wrong} /></div>}
+            {pay && !asks && <section data-pay data-fee={pay.fee} data-persons={pay.persons} className={`grid gap-3 rounded-xl bg-white p-4 ${SPAN[cols]}`}><h3 className="text-[1.15rem]">{t('Payment', 'পেমেন্ট')}</h3><Sum t={t} pay={pay} />{payment && <p className="whitespace-pre-line text-[0.95rem]">{payment}</p>}</section>}
             {!pay && (fee || payment) && <div className={`rounded-lg bg-white px-4 py-3 ${SPAN[cols]}`}>{fee && <p className="flex items-center gap-2 text-[0.95rem]"><span className="text-soft">{t('Fee per person', 'জনপ্রতি ফি')}</span><strong className="text-[1.05rem]">{fee}</strong></p>}{payment && <p className="mt-1 whitespace-pre-line text-[0.93rem] text-soft">{payment}</p>}</div>}
             <div className={`flex flex-col gap-3 rounded-xl bg-white p-4 sm:flex-row-reverse sm:items-center sm:gap-5 ${SPAN[cols]}`}>
               <button style={color ? { background: color, color: '#fff' } : undefined} className={`${button('main')} min-h-12 text-[1.08rem] sm:min-w-52 sm:flex-none`}><Icon name="check" /><span data-send>{press || t('Register', 'নিবন্ধন করুন')}</span></button>

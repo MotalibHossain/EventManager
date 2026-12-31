@@ -28,7 +28,7 @@ export const {
   listTeam, addMate, removeMate, mateAccess,
   home, bundle, mySettings, saveSettings, roomOf, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames,
   savePerson, knownPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople,
-  regForm, setRegForm, removeRegForm, previewForm, shorts, saveShorts, makeShorts, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign,
+  regForm, regForms, setRegForm, removeRegForm, previewForm, shorts, saveShorts, makeShorts, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign,
   paymentSubmissions, savePaymentSubmission, removePaymentSubmission,
   backupHead, backupRows, restoreRows, restoreSettings,
   adminHome, adminPause, adminLink, adminRemove, adminRoom, adminSignups, adminMailTest, saveSite,

@@ -4,8 +4,8 @@ import { bi, design, event, png, website } from './helper.mjs';
 
 // Two clubs use the same website. Whatever one of them asks for, it must never see or change anything of the other.
 
-let site, a, b, ev, person, money, photo, before_;
-const all = () => Object.fromEntries(['spaces', 'events', 'people', 'payments', 'event_designs', 'designs', 'files', 'forms', 'shorts'].map(t => [t, site.sql(`select * from ${t} where ${t === 'spaces' ? 'id' : 'space_id'} = ? order by 1, 2, 3`, a.space).map(r => ({ ...r }))]));
+let site, a, b, ev, person, money, paid, photo, before_;
+const all = () => Object.fromEntries(['spaces', 'events', 'people', 'payments', 'payment_submissions', 'event_designs', 'designs', 'files', 'forms', 'shorts'].map(t => [t, site.sql(`select * from ${t} where ${t === 'spaces' ? 'id' : 'space_id'} = ? order by 1, 2, 3`, a.space).map(r => ({ ...r }))]));
 
 before(async () => {
   site = await website();
@@ -15,6 +15,7 @@ before(async () => {
   photo = await a.upload(png(1));
   person = await a.call('savePerson', ev, null, { data: { name: 'Secret Person', mobile: '01700000000', member_id: '77' }, photo: { id: photo.id, w: 2, h: 2 } });
   money = await a.call('saveMoney', ev, null, { kind: 'out', what: 'Secret cost', amount: 10, line: 'other', date: '2027-01-01', paid: true });
+  paid = await a.call('savePaymentSubmission', ev, null, { personId: person.id, method: 'bkash', transactionId: 'Secret transaction', amount: 500, date: '2027-01-01', note: 'Secret note' });
   await a.call('saveLibraryDesign', design('own-1', 'Secret design')); await a.call('saveSettings', { greeting: bi('Secret greeting') });
   await a.call('saveList', ev, 'plan', [{ id: 'p1', day: 0, at: '10:00', title: bi('Secret plan'), place: bi(), by: '' }]);
   await a.call('setRegForm', ev, { on: true, ask: ['member_id'] }); await a.call('saveShorts', ev, { 'https://site.example/x/i/abc': 'https://is.gd/Club_abcdef' });
@@ -31,12 +32,14 @@ test('club B gets nothing of club A, whatever it asks', async () => {
     ['removePeople', ev, [person.id]], ['removePeople', mine, [person.id]], ['patchPeople', ev, [person.id], { paid: '1' }], ['patchPeople', mine, [person.id], { paid: '1' }], ['setPhotos', ev, [{ id: person.id, photo: null }]], ['setPhotos', mine, [{ id: person.id, photo: null }]],
     ['stampPeople', ev, [person.id], 'arrived'], ['stampPeople', mine, [person.id], 'made'], ['renumberPeople', ev, [person.id]], ['copyPeople', ev, mine], ['copyPeople', mine, ev], ['markArrived', person.code, true],
     ['saveMoney', ev, money.id, { amount: 1 }], ['saveMoney', mine, money.id, { amount: 1 }], ['saveMoney', ev, null, { what: 'x', amount: 1 }], ['removeMoney', ev, money.id], ['removeMoney', mine, money.id],
+    ['paymentSubmissions', ev], ['paymentSubmissions', mine], ['savePaymentSubmission', ev, paid.id, { status: 'verified' }], ['savePaymentSubmission', mine, paid.id, { status: 'verified' }], ['savePaymentSubmission', ev, null, { personId: person.id, amount: 1 }], ['removePaymentSubmission', ev, paid.id], ['removePaymentSubmission', mine, paid.id],
     ['chooseDesign', ev, design('x')], ['saveEventDesign', ev, design('desk', 'Taken')], ['removeLibraryDesign', 'own-1'],
     ['regForm', ev], ['setRegForm', ev, { on: true, ask: ['paid'] }], ['shorts', ev], ['saveShorts', ev, { 'https://site.example/y': 'https://is.gd/Other_abc' }], ['previewForm', ev, { items: [] }, 'en', 'open'],
     ['backupHead'], ['backupRows', 'events', ''], ['backupRows', 'people', ''], ['backupRows', 'payments', ''], ['backupRows', 'designs', ''], ['backupRows', 'event_designs', ''], ['listTeam'],
   ];
   for (const [f, ...args] of tries) { const r = await b.ask(f, ...args); seen.push([f, r]); assert.doesNotMatch(JSON.stringify(r), /Secret|01700000000|a@example\.com|Club A/, `${f} told something`); }
   assert.deepEqual(await all(), before_, 'something of club A was changed');
+  assert.equal(site.sql('select count(*) as n from payment_submissions')[0].n, 1, 'a payment was written into an event of club A');
   assert.ok(seen.filter(([, r]) => r.ok).length > 5, 'the test really asked');
 });
 

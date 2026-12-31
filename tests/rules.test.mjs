@@ -15,15 +15,12 @@ test('the organisation as a part of a link', () => {
   const e = { ...org('iTechEys'), title: bi('Day'), date: '2027-01-08', time: '10:00', venue: bi('Hall') }; assert.match(m.inviteText(e, { data: { name: 'A' }, code: 'u7xdhF9uAb' }, 'en', 'https://site.example'), /\nhttps:\/\/site\.example\/iTechEys\/i\/u7xdhF9uAb\?l=en\n/);
 });
 
-test('short links carry the organisation and never lose the code', async () => {
+test('short links carry the organisation and never lose the code', () => {
   const site = 'https://eventmanager.example.workers.dev', w = (o, lang) => m.wish(site, o, 'i', 'u7xdhF9uAb', lang);
   assert.deepEqual(w(org('iTechEys'), 'en'), { long: `${site}/iTechEys/i/u7xdhF9uAb?l=en`, name: 'iTechEys_u7xdhF9uAb' }); assert.equal(w(org('iTechEys'), 'bn').name, 'iTechEys_u7xdhF9uAb_bn'); assert.equal(m.wish(site, org('iTechEys'), 'c', 'u7xdhF9uAb').name, 'iTechEys_u7xdhF9uAb_id'); assert.equal(w(org('আইটেক'), 'en').name, 'u7xdhF9uAb');
   for (const name of ['Green Valley Alumni Club', 'A-B', 'The Very Long Name of an Association']) for (const l of ['en', 'bn', undefined]) { const { name: n } = w(org(name), l); assert.match(n, /^\w{5,30}$/); assert.ok(n.includes('_u7xdhF9uAb'), n); }
-  const real = globalThis.fetch, asked = [], answers = [{ errorcode: 2 }, { shorturl: 'https://is.gd/Green_Valley_Al_u7xdhF9uAb_x1' }]; globalThis.fetch = async u => { asked.push(new URL(u)); return Response.json(answers.shift()); };
-  try {
-    assert.match(await m.shorten(w(org('Green Valley Club'), 'bn')), /^https:\/\/is\.gd\//); assert.equal(asked.length, 2, 'a taken name is asked for in another way'); for (const u of asked) { assert.match(u.searchParams.get('shorturl'), /^\w{5,30}$/); assert.ok(u.searchParams.get('shorturl').includes('u7xdhF9uAb')); }
-    for (const [a, why] of [[{ errorcode: 3 }, 'often'], [{ errorcode: 1 }, 'refused'], [{ errorcode: 4 }, 'away'], [{ shorturl: 'https://evil.example/x' }, 'away']]) { answers.push(a); await assert.rejects(m.shorten(w(org('iTechEys'), 'en')), x => x.why === why, why); }
-  } finally { globalThis.fetch = real; }
+  for (const url of ['/s/u7xdhF9u', 'https://is.gd/iTechEys_u7xdhF9uAb']) assert.ok(m.isShort(url), url);
+  for (const url of ['/s/abc', '/s/a/b/c/d', '//evil.example/s/u7xdhF9u', 'https://evil.example/s/u7xdhF9u', 'https://is.gd/x"><b>', '', null]) assert.ok(!m.isShort(url), String(url));
 });
 
 test('measures can be typed in millimetres and inches', () => {

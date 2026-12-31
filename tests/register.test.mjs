@@ -111,6 +111,15 @@ test('short links are kept once, and only those of the service', async () => {
   assert.deepEqual(await v.call('shorts', id), { [long]: ok });
 });
 
+test('a short link of this website is made once and leads to the whole address', async () => {
+  const { code } = await v.call('regForm', id), long = `https://site.example/iTechEys/r/${code}?l=en`, other = `https://site.example/iTechEys/r/${code}?l=bn`, old = 'https://site.example/iTechEys/i/abc?l=en';
+  const made = await v.call('makeShorts', id, [{ long }, { long: other }, { long: old }]); assert.match(made[long], /^\/s\/\w{8}$/); assert.match(made[other], /^\/s\/\w{8}$/); assert.notEqual(made[long], made[other]);
+  assert.equal(made[old], 'https://is.gd/iTechEys_abc', 'a link of the service from before stays');
+  assert.deepEqual(await v.call('makeShorts', id, [{ long }]), { [long]: made[long] }, 'the same address keeps its short link'); assert.equal((await v.call('shorts', id))[long], made[long]);
+  for (const to of [long, other]) { const r = await site.visitor().fetch(made[to]); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), to); }
+  assert.equal((await site.visitor().fetch('/s/nothing1')).status, 404);
+});
+
 test('too many from one place have to wait, others do not', async () => {
   const { code } = await v.call('regForm', id), one = site.visitor(), got = [];
   for (let i = 0; i < 24; i++) got.push((await send(code, { name: 'Same Visitor', mobile: '01744444444' }, one)).status);

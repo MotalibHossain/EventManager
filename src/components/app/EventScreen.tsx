@@ -14,11 +14,13 @@ import { Title, Trouble, Wait } from './Portal';
 const FILES = {
   invite: () => import('./Invite').then(m => m.Invite), cards: () => import('./Cards').then(m => m.Cards), schedule: () => import('./Schedule').then(m => m.Schedule),
   money: () => import('./Money').then(m => m.Money), details: () => import('./Details').then(m => m.Details), edit: () => import('./CardEditor').then(m => m.CardEditor),
+  registration: () => import('./Registration').then(m => m.Registration),
 };
 const loading = () => <Wait inside />;
 const PARTS: Record<string, React.ComponentType> = {
   '': People, invite: dynamic(FILES.invite, { loading }), cards: dynamic(FILES.cards, { loading }), schedule: dynamic(FILES.schedule, { loading }),
   money: dynamic(FILES.money, { loading }), details: dynamic(FILES.details, { loading }), edit: dynamic(FILES.edit, { loading }),
+  registration: dynamic(FILES.registration, { loading }),
 };
 
 /** One event with its tabs: /events/<number>/<tab>. Everything about it is loaded once, so changing the tab takes no time. */

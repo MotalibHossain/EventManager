@@ -15,7 +15,7 @@ export function EventHeader() {
   const base = `/events/${event.id}`, date = dateParts(d.date);
   // [address, picture, words, number, shorter words for a phone]
   const tabs: [string, IconName, string, string?, string?][] = [
-    [base, 'people', t('People', 'নামের তালিকা'), digits(people.length)[lang], t('People', 'তালিকা')], [`${base}/invite`, 'send', t('Invitations', 'আমন্ত্রণ'), undefined, t('Invite', 'আমন্ত্রণ')], [`${base}/cards`, 'palette', t('Card design', 'কার্ডের নকশা'), undefined, t('Cards', 'কার্ড')], [`${base}/schedule`, 'clock', t('Schedule', 'অনুষ্ঠানসূচি'), undefined, t('Schedule', 'সূচি')],
+    [base, 'people', t('People', 'নামের তালিকা'), digits(people.length)[lang], t('People', 'তালিকা')], [`${base}/registration`, 'sheet', t('Registration form', 'নিবন্ধন ফর্ম'), undefined, t('Form', 'ফর্ম')], [`${base}/invite`, 'send', t('Invitations', 'আমন্ত্রণ'), undefined, t('Invite', 'আমন্ত্রণ')], [`${base}/cards`, 'palette', t('Card design', 'কার্ডের নকশা'), undefined, t('Cards', 'কার্ড')], [`${base}/schedule`, 'clock', t('Schedule', 'অনুষ্ঠানসূচি'), undefined, t('Schedule', 'সূচি')],
     [`${base}/money`, 'wallet', t('Money', 'হিসাব')], [`${base}/details`, 'calendar', t('Event details', 'অনুষ্ঠানের তথ্য'), undefined, t('Details', 'তথ্য')],
   ];
   const facts = [date && say(date.full), say(timeText(d.time)), say(d.venue)].filter(Boolean) as string[];

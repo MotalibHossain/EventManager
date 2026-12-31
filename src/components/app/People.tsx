@@ -16,7 +16,6 @@ import { Congrats } from './Congrats';
 import { isEdited, PersonFace, useEvent, WhenSeen } from './event';
 import { PersonForm } from './PersonForm';
 import { PhotoMatch, type Chosen } from './PhotoMatch';
-import { RegWindow } from './RegWindow';
 import { statusOf, StatusTag } from './status';
 import { Dialog, Empty, Icon, IconButton, Menu, MenuItem, Select } from './ui';
 import { UploadExcel } from './Upload';
@@ -37,7 +36,7 @@ function Head({ k, sort, onSort, children, className = '' }: { k: string; sort: 
   );
 }
 
-type Window = { is: 'form'; person: Person | null } | { is: 'congrats'; person: Person } | { is: 'upload' } | { is: 'register' } | { is: 'photos'; first?: Chosen } | { is: 'copy'; list: { id: string; title: string }[] } | { is: 'gone'; list: Person[] } | { is: 'ready'; people: Person[]; make: Person[] } | { is: 'out'; people: Person[]; all: boolean; start: 'print' | 'save' } | null;
+type Window = { is: 'form'; person: Person | null } | { is: 'congrats'; person: Person } | { is: 'upload' } | { is: 'photos'; first?: Chosen } | { is: 'copy'; list: { id: string; title: string }[] } | { is: 'gone'; list: Person[] } | { is: 'ready'; people: Person[]; make: Person[] } | { is: 'out'; people: Person[]; all: boolean; start: 'print' | 'save' } | null;
 
 export function People() {
   const { t, say, lang, note, save, ask } = useApp(), { event, people, joining, putPeople, dropPeople, settings, designFor } = useEvent(), e = event.data, params = useSearchParams(), asked = params.get('card'), wants = params.get('cards'), path = usePathname();
@@ -101,7 +100,6 @@ export function People() {
       {win?.is === 'congrats' && <Congrats person={people.find(p => p.id === win.person.id) ?? win.person} onClose={close} />}
       {win?.is === 'form' && <PersonForm key={win.person?.id ?? 'new'} person={win.person} onClose={close} onRemove={p => remove([p])} onOpen={p => setWin({ is: 'form', person: p })} onView={p => { close(); setView(p.id); }} />}
       {win?.is === 'upload' && <UploadExcel onClose={close} onPhotos={first => setWin({ is: 'photos', first })} />}
-      {win?.is === 'register' && <RegWindow onClose={close} />}
       {win?.is === 'photos' && <PhotoMatch first={win.first} onClose={close} onNoPhoto={seeNoPhoto} />}
       {win?.is === 'out' && <CardsOut people={win.people} all={win.all} start={win.start} onClose={close} />}
       {win?.is === 'ready' && <CardsReady people={win.people} make={win.make} onClose={close} onView={setView} onOut={(list, start) => setWin({ is: 'out', people: list, all: list.length === joining.length, start })} onNoPhoto={seeNoPhoto} />}
@@ -126,7 +124,7 @@ export function People() {
           <div className="mt-3 flex flex-wrap justify-center gap-2.5">
             <button className="btn btn-main" onClick={() => setWin({ is: 'upload' })}><Icon name="upload" />{t('Upload Excel', 'এক্সেল আপলোড')}</button>
             <button className="btn" onClick={() => setWin({ is: 'form', person: null })}><Icon name="addperson" />{t('Add person', 'একজন যোগ করুন')}</button>
-            <button className="btn" onClick={() => setWin({ is: 'register' })}><Icon name="link" />{t('Registration form', 'নিবন্ধন ফর্ম')}</button>
+            <button className="btn" onClick={() => go(`/events/${event.id}/registration`)}><Icon name="sheet" />{t('Registration form', 'নিবন্ধন ফর্ম')}</button>
             <button className="btn" onClick={openCopy}><Icon name="copy" />{t('Copy from another event', 'অন্য অনুষ্ঠান থেকে আনুন')}</button>
           </div>
         </Empty>
@@ -152,9 +150,7 @@ export function People() {
         <div className="flex gap-2 max-sm:contents sm:ml-auto">
           <button className="btn max-sm:order-5 max-sm:w-[calc(50%-0.35rem)] max-sm:px-2" onClick={() => setWin({ is: 'form', person: null })} aria-label={t('Add person', 'একজন যোগ করুন')}><Icon name="addperson" /><span>{lang === 'bn' && <span className="max-[399px]:hidden">একজন </span>}{t('Add person', 'যোগ করুন')}</span></button>
           <button className="btn max-sm:order-5 max-sm:w-[calc(50%-0.35rem)] max-sm:px-2" onClick={() => setWin({ is: 'upload' })}><Icon name="upload" />{t('Upload Excel', 'এক্সেল আপলোড')}</button>
-          <button className="btn max-[84rem]:hidden" onClick={() => setWin({ is: 'register' })}><Icon name="link" />{t('Registration form', 'নিবন্ধন ফর্ম')}</button>
           <Menu name={t('More', 'আরও')} label={<span className="max-sm:sr-only">{t('More', 'আরও')}</span>} className="btn max-sm:w-11 max-sm:gap-0 max-sm:px-0" place="max-sm:order-4">
-            <MenuItem icon="link" onClick={() => setWin({ is: 'register' })}>{t('Registration form', 'নিবন্ধন ফর্ম')}</MenuItem>
             <MenuItem icon="photo" onClick={() => setWin({ is: 'photos' })}>{t('Add many photos', 'একসঙ্গে অনেক ছবি যোগ')}</MenuItem>
             <MenuItem icon="copy" onClick={openCopy}>{t('Copy people from another event', 'অন্য অনুষ্ঠান থেকে তালিকা আনুন')}</MenuItem>
             <MenuItem icon="download" onClick={exportList}>{t('Download this list as Excel', 'এই তালিকা এক্সেলে নামান')}</MenuItem>
@@ -208,54 +204,11 @@ export function People() {
             );
           })}
         </ul>
+      ) : show === 'all' && !wanted && !pass ? (
+        /* Split view: Participating and Not participating shown separately */
+        <SplitPeopleView list={list} columns={columns} idShown={idShown} otherShown={otherShown} sorting={sorting} picked={picked} setPicked={setPicked} toggle={toggle} problems={problems} nameOf={nameOf} cell={cell} takes={takes} openForm={openForm} setView={setView} />
       ) : (
-        <div className="panel overflow-x-auto">
-          <table className="w-full border-separate border-spacing-0 max-sm:block">
-            <thead className="max-sm:hidden">
-              <tr>
-                <th scope="col" className="w-11 border-b border-line bg-white py-2.5 pr-1 pl-5 text-left max-lg:pl-4"><input type="checkbox" aria-label={t('Select everyone shown', 'দেখানো সবাইকে বাছাই')} checked={list.every(p => picked.has(p.id))} onChange={x => setPicked(x.target.checked ? new Set(list.map(p => p.id)) : new Set())} /></th>
-                <Head k="sl" className="max-lg:hidden" {...sorting}>{t('SL', 'ক্রম')}</Head><Head k="name" {...sorting}>{say(e.fields.find(f => f.key === 'name')?.label)}</Head>
-                {columns.map(f => <Head key={f.key} k={f.key} className={narrow(f.key)} {...sorting}>{say(f.label)}</Head>)}
-                <Head k="pass" className="max-lg:hidden" {...sorting}>{t('Pass', 'পাস')}</Head><Head k="takesPart" className="max-sm:hidden" {...sorting}>{t('Status', 'অবস্থা')}</Head><Head k="card" {...sorting}>{t('Card', 'কার্ড')}</Head>
-                <th scope="col" className="sticky right-0 w-24 border-b border-line bg-white py-2.5 pr-4 pl-2 text-center text-[0.9rem] leading-tight font-semibold whitespace-nowrap text-soft">{t('Actions', 'কাজ')}</th>
-              </tr>
-            </thead>
-            <tbody className="max-sm:block">
-              {list.map(p => {
-                const on = picked.has(p.id), type = e.passTypes.find(x => x.id === p.data.pass), issue = problems.get(p.id), name = nameOf(p), other = lang === 'bn' ? p.data.name : p.data.name_bn;
-                const here = joins(p), open = () => (here ? setView(p.id) : openForm(p)), tone = on ? 'bg-blue-wash' : 'bg-white group-hover:bg-pale', td = `border-b border-line/70 py-1.5 align-middle max-sm:border-0 ${tone}`, mid = `${td} ${cellGap}`;
-                return (
-                  <tr key={p.id} className="group cursor-pointer max-sm:grid max-sm:grid-cols-[2.75rem_1fr_auto] max-sm:border-b max-sm:border-line max-sm:last:border-0"
-                    // Anywhere on the row opens the card, except on the box to tick and the small buttons, and not while text is being marked to copy it.
-                    onClick={x => { if (!(x.target as Element).closest('button, input, a, label, [data-own]') && !getSelection()?.toString()) open(); }}>
-                    <td data-own className={`${td} pr-1 pl-5 max-lg:pl-4`}><input type="checkbox" aria-label={t(`Select ${name}`, `${name} বাছাই`)} checked={on} onChange={() => toggle(p.id)} /></td>
-                    <td className={`${mid} tabular-nums max-lg:hidden`}>{digits(String(p.sl).padStart(2, '0'))[lang]}</td>
-                    <th scope="row" className={`${mid} text-left font-normal`}>
-                      <div className="flex items-center gap-3 sm:min-w-40 xl:min-w-44 min-[1440px]:min-w-48">
-                        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-tint font-semibold text-blue-deep">
-                          {p.photo ? <img src={imageUrl(p.photo.id, true)} alt="" loading="lazy" className="size-full object-cover object-[50%_25%]" /> : [...name.replace(/^(md|mst|mrs?|মোঃ|মো:|মোছাঃ)\.?\s+/i, '')][0]?.toUpperCase()}
-                        </span>
-                        <span className="flex flex-col leading-snug">
-                          <button className="rounded text-left font-semibold hover:text-blue-deep" onClick={open}>{name}</button>
-                          {otherShown && other && other !== name && <span className="text-[0.92rem] text-soft">{other}</span>}
-                          {idShown && <span className="text-[0.92rem] text-soft tabular-nums">{p.data.member_id ? digits(p.data.member_id)[lang] : t('No ID', 'আইডি নেই')}</span>}
-                          {issue && <span className="mt-0.5 text-[0.92rem] font-medium text-amber">{issue.map(say).join('. ')}</span>}
-                        </span>
-                      </div>
-                    </th>
-                    {columns.map(f => { const words = cell(p, f); return <td key={f.key} className={`${mid} ${narrow(f.key)} max-sm:hidden ${['mobile', 'year', 'paid', 'persons'].includes(f.key) ? 'tabular-nums' : ''} ${words.length <= 18 ? 'whitespace-nowrap' : ''}`}>{words}</td>; })}
-                    <td className={`${mid} whitespace-nowrap max-lg:hidden`}><span className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? '#999' }} />{say(type?.label)}</span></td>
-                    <td data-own className={`${mid} cursor-default max-sm:hidden`}><Takes p={p} name={name} onChange={v => takes([p], v)} /></td>
-                    <td className={`${mid} max-sm:hidden`}><StatusTag p={p} /></td>
-                    <td data-own className={`${td} sticky right-0 cursor-default pr-4 pl-2 group-hover:z-10 max-sm:static max-sm:pr-3 max-sm:pl-0`}>
-                      <div className="flex justify-center max-sm:flex-col max-sm:items-end max-sm:gap-1.5"><span className="flex flex-col items-end gap-1.5 sm:hidden">{here && <StatusTag p={p} />}<Takes p={p} name={name} onChange={v => takes([p], v)} /></span><Acts p={p} name={name} onView={setView} onEdit={openForm} /></div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <PeopleTable list={list} columns={columns} idShown={idShown} otherShown={otherShown} sorting={sorting} picked={picked} setPicked={setPicked} toggle={toggle} problems={problems} nameOf={nameOf} cell={cell} takes={takes} openForm={openForm} setView={setView} />
       )}
       {windows}
     </main>
@@ -275,6 +228,132 @@ function Acts({ p, name, onView, onEdit }: { p: Person; name: string; onView: (i
     <div className="flex gap-1">
       {joins(p) && <IconButton icon="view" data-tip={t('View card', 'কার্ড দেখুন')} label={t(`View the card of ${name}`, `${name}-এর কার্ড দেখুন`)} onClick={() => onView(p.id)} />}
       <IconButton icon="edit" data-tip={t('Edit', 'সম্পাদনা')} label={t(`Edit ${name}`, `${name}-এর তথ্য সম্পাদনা`)} onClick={() => onEdit(p)} />
+    </div>
+  );
+}
+
+// ---- Shared types for table props ----
+type TableProps = {
+  list: Person[]; columns: Field[]; idShown: boolean; otherShown: boolean; sorting: { sort: Sort; onSort: (s: Sort) => void };
+  picked: Set<string>; setPicked: (s: Set<string>) => void; toggle: (id: string) => void; problems: ReturnType<typeof problemsOf>;
+  nameOf: (p: Person) => string; cell: (p: Person, f: Field) => string; takes: (who: Person[], v: 'yes' | 'no') => Promise<void>;
+  openForm: (person: Person | null) => void; setView: (id: string) => void;
+};
+
+function PeopleTableBody({ rows, ...props }: TableProps & { rows: Person[] }) {
+  const { t, say, lang } = useApp(), { event } = useEvent(), e = event.data;
+  return (
+    <>
+      {rows.map(p => {
+        const on = props.picked.has(p.id), type = e.passTypes.find(x => x.id === p.data.pass), issue = props.problems.get(p.id), name = props.nameOf(p), other = lang === 'bn' ? p.data.name : p.data.name_bn;
+        const here = joins(p), open = () => (here ? props.setView(p.id) : props.openForm(p)), tone = on ? 'bg-blue-wash' : 'bg-white group-hover:bg-pale', td = `border-b border-line/70 py-1.5 align-middle max-sm:border-0 ${tone}`, mid = `${td} ${cellGap}`;
+        const viaForm = p.data.viaForm === 'yes';
+        return (
+          <tr key={p.id} className="group cursor-pointer max-sm:grid max-sm:grid-cols-[2.75rem_1fr_auto] max-sm:border-b max-sm:border-line max-sm:last:border-0"
+            onClick={x => { if (!(x.target as Element).closest('button, input, a, label, [data-own]') && !getSelection()?.toString()) open(); }}>
+            <td data-own className={`${td} pr-1 pl-5 max-lg:pl-4`}><input type="checkbox" aria-label={t(`Select ${name}`, `${name} বাছাই`)} checked={on} onChange={() => props.toggle(p.id)} /></td>
+            <td className={`${mid} tabular-nums max-lg:hidden`}>{digits(String(p.sl).padStart(2, '0'))[lang]}</td>
+            <th scope="row" className={`${mid} text-left font-normal`}>
+              <div className="flex items-center gap-3 sm:min-w-40 xl:min-w-44 min-[1440px]:min-w-48">
+                <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-tint font-semibold text-blue-deep">
+                  {p.photo ? <img src={imageUrl(p.photo.id, true)} alt="" loading="lazy" className="size-full object-cover object-[50%_25%]" /> : [...name.replace(/^(md|mst|mrs?|মোঃ|মো:|মোছাঃ)\.?\s+/i, '')][0]?.toUpperCase()}
+                </span>
+                <span className="flex flex-col leading-snug">
+                  <span className="flex items-center gap-1.5">
+                    <button className="rounded text-left font-semibold hover:text-blue-deep" onClick={open}>{name}</button>
+                    {viaForm && <span className="inline-flex items-center rounded-full bg-blue-tint px-1.5 py-px text-[0.7rem] font-semibold text-blue-deep" title={t('Registered via form', 'ফর্ম দিয়ে নিবন্ধিত')}>{t('Form', 'ফর্ম')}</span>}
+                  </span>
+                  {props.otherShown && other && other !== name && <span className="text-[0.92rem] text-soft">{other}</span>}
+                  {props.idShown && <span className="text-[0.92rem] text-soft tabular-nums">{p.data.member_id ? digits(p.data.member_id)[lang] : t('No ID', 'আইডি নেই')}</span>}
+                  {issue && <span className="mt-0.5 text-[0.92rem] font-medium text-amber">{issue.map(say).join('. ')}</span>}
+                </span>
+              </div>
+            </th>
+            {props.columns.map(f => { const words = props.cell(p, f); return <td key={f.key} className={`${mid} ${narrow(f.key)} max-sm:hidden ${['mobile', 'year', 'paid', 'persons'].includes(f.key) ? 'tabular-nums' : ''} ${words.length <= 18 ? 'whitespace-nowrap' : ''}`}>{words}</td>; })}
+            <td className={`${mid} whitespace-nowrap max-lg:hidden`}><span className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? '#999' }} />{say(type?.label)}</span></td>
+            <td data-own className={`${mid} cursor-default max-sm:hidden`}><Takes p={p} name={name} onChange={v => props.takes([p], v)} /></td>
+            <td className={`${mid} max-sm:hidden`}><StatusTag p={p} /></td>
+            <td data-own className={`${td} sticky right-0 cursor-default pr-4 pl-2 group-hover:z-10 max-sm:static max-sm:pr-3 max-sm:pl-0`}>
+              <div className="flex justify-center max-sm:flex-col max-sm:items-end max-sm:gap-1.5"><span className="flex flex-col items-end gap-1.5 sm:hidden">{here && <StatusTag p={p} />}<Takes p={p} name={name} onChange={v => props.takes([p], v)} /></span><Acts p={p} name={name} onView={props.setView} onEdit={props.openForm} /></div>
+            </td>
+          </tr>
+        );
+      })}
+    </>
+  );
+}
+
+function PeopleTableHead({ props }: { props: TableProps }) {
+  const { t, say } = useApp(), { event } = useEvent(), e = event.data;
+  return (
+    <thead className="max-sm:hidden">
+      <tr>
+        <th scope="col" className="w-11 border-b border-line bg-white py-2.5 pr-1 pl-5 text-left max-lg:pl-4"><input type="checkbox" aria-label={t('Select everyone shown', 'দেখানো সবাইকে বাছাই')} checked={props.list.every(p => props.picked.has(p.id))} onChange={x => props.setPicked(x.target.checked ? new Set(props.list.map(p => p.id)) : new Set())} /></th>
+        <Head k="sl" className="max-lg:hidden" {...props.sorting}>{t('SL', 'ক্রম')}</Head><Head k="name" {...props.sorting}>{say(e.fields.find(f => f.key === 'name')?.label)}</Head>
+        {props.columns.map(f => <Head key={f.key} k={f.key} className={narrow(f.key)} {...props.sorting}>{say(f.label)}</Head>)}
+        <Head k="pass" className="max-lg:hidden" {...props.sorting}>{t('Pass', 'পাস')}</Head><Head k="takesPart" className="max-sm:hidden" {...props.sorting}>{t('Status', 'অবস্থা')}</Head><Head k="card" {...props.sorting}>{t('Card', 'কার্ড')}</Head>
+        <th scope="col" className="sticky right-0 w-24 border-b border-line bg-white py-2.5 pr-4 pl-2 text-center text-[0.9rem] leading-tight font-semibold whitespace-nowrap text-soft">{t('Actions', 'কাজ')}</th>
+      </tr>
+    </thead>
+  );
+}
+
+function PeopleTable(props: TableProps) {
+  return (
+    <div className="panel overflow-x-auto">
+      <table className="w-full border-separate border-spacing-0 max-sm:block">
+        <PeopleTableHead props={props} />
+        <tbody className="max-sm:block">
+          <PeopleTableBody {...props} rows={props.list} />
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Shows participants and non-participants in two separate sections. */
+function SplitPeopleView(props: TableProps) {
+  const { t } = useApp();
+  const inList = props.list.filter(joins), outList = props.list.filter(p => !joins(p));
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Participating section */}
+      <section>
+        <h3 className="mb-2 flex items-center gap-2 text-[0.95rem] font-semibold">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-green-wash px-2.5 py-0.5 text-green"><Icon name="check" size={14} />{t('Participating', 'অংশ নিচ্ছেন')}</span>
+          <span className="text-soft tabular-nums">({inList.length})</span>
+        </h3>
+        {inList.length ? (
+          <div className="panel overflow-x-auto">
+            <table className="w-full border-separate border-spacing-0 max-sm:block">
+              <PeopleTableHead props={{ ...props, list: inList }} />
+              <tbody className="max-sm:block">
+                <PeopleTableBody {...props} rows={inList} />
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-line bg-white px-4 py-6 text-center text-soft">{t('Nobody takes part yet.', 'এখনো কেউ অংশ নিচ্ছেন না।')}</p>
+        )}
+      </section>
+
+      {/* Not participating section */}
+      {outList.length > 0 && (
+        <section>
+          <h3 className="mb-2 flex items-center gap-2 text-[0.95rem] font-semibold">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-ground px-2.5 py-0.5 text-soft"><Icon name="close" size={14} />{t('Not participating', 'অংশ নিচ্ছেন না')}</span>
+            <span className="text-soft tabular-nums">({outList.length})</span>
+          </h3>
+          <div className="panel overflow-x-auto">
+            <table className="w-full border-separate border-spacing-0 max-sm:block">
+              <PeopleTableHead props={{ ...props, list: outList }} />
+              <tbody className="max-sm:block">
+                <PeopleTableBody {...props} rows={outList} />
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

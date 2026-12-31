@@ -45,7 +45,7 @@ export const PRIVACY: Both = {
           'Cloudflare, Inc. hosts the website and its database and processes the data on our behalf. The data is encrypted in transit and at rest.',
           'If the website sends emails, for example a link for a new password, the email service in use (Google Gmail, Brevo or Resend) receives the name and address of the recipient and the message.',
           'When an organiser sends an invitation or a reminder by WhatsApp, text message or email, it leaves from the organiser’s own account with that service, under that service’s terms.',
-          'Links in invitations, forms and QR codes may be shortened with the free service is.gd. It learns the address behind the link, which holds the name of the organisation and a random code, but no name or number of a person. When you open such a link, is.gd receives your internet address and passes you on.',
+          'Links in invitations, forms and QR codes may be shortened. The short link redirects through this website itself; no third-party service is involved.',
           'A “Map” button opens Google Maps. Google receives data only when you press it.',
         ] },
         'We disclose data to authorities only when the law requires it.',

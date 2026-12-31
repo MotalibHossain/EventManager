@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { regForm, setRegForm } from '@/client/api';
-import { ALWAYS, autoKey, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText } from '@/lib/form';
+import { regForm, removeRegForm, setRegForm } from '@/client/api';
+import { ALWAYS, autoKey, COLOURS, columnsOf, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText, spanOf } from '@/lib/form';
 import { TEMPLATES } from '@/lib/form-templates';
 import { pathOf } from '@/lib/link';
+import { waysOf } from '@/lib/pay';
 import { wish } from '@/lib/short';
 import { bi, dateParts, langOfText, say as sayIn, timeText, toLatinDigits, today } from '@/lib/text';
 import type { Field as Detail, FormDesign, FormItem, FormKind, RegForm as RegFormType } from '@/lib/types';
 import { useApp } from './app';
 import { useEvent, useOrigin } from './event';
+import { Preview } from './RegWindow';
 import { SharedNote, useShared } from './ShortLinks';
 import { BiField, Dialog, Empty, Field, Icon, IconButton, Select, TextField, Tick } from './ui';
 
@@ -24,7 +26,7 @@ export function Registration() {
   const [view, setView] = useState<View>('list'), [rightTab, setRightTab] = useState<RightTab>('field');
   const [busy, setBusy] = useState(false), [changed, setChanged] = useState(false);
   const [showTemplate, setShowTemplate] = useState(false), [showAddField, setShowAddField] = useState(false);
-  const [showShare, setShowShare] = useState(false);
+  const [showShare, setShowShare] = useState(false), [showPreview, setShowPreview] = useState(false);
   const [selectedField, setSelectedField] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -95,6 +97,16 @@ export function Registration() {
   const publish = async () => { if (await store(true)) note(t('Form published', 'ফর্ম প্রকাশিত হয়েছে')); };
   const unpublish = async () => { if (await store(false)) note(t('Form unpublished', 'ফর্ম অপ্রকাশিত করা হয়েছে')); };
 
+  const remove = async () => {
+    if (!(await ask(t('Delete this registration form?', 'এই নিবন্ধন ফর্মটি মুছে ফেলবেন?'), t('Yes, delete', 'হ্যাঁ, মুছুন'), { red: true, text: t('The form, its settings and its link are deleted for good, also the links with which members see their payment status. The people who registered, their answers and their payments stay.', 'ফর্ম, এর সেটিংস ও লিংক স্থায়ীভাবে মুছে যাবে, সদস্যদের পেমেন্টের অবস্থা দেখার লিংকও। যাঁরা নিবন্ধন করেছেন, তাঁদের উত্তর ও পেমেন্ট থাকবে।') }))) return;
+    setBusy(true);
+    const done = await save(removeRegForm(event.id));
+    setBusy(false);
+    if (!done) return;
+    setF(o => o && { ...o, code: '', on: false, design: null }); setD(null); setChanged(false);
+    note(t('Form deleted', 'ফর্ম মুছে ফেলা হয়েছে'));
+  };
+
   const online = people.filter(p => p.data.viaForm === 'yes').length;
 
   if (loading) return <main className="mx-auto max-w-[60rem] px-4 py-10 sm:px-6"><p className="hint" role="status">{t('Loading…', 'লোড হচ্ছে…')}</p></main>;
@@ -128,32 +140,22 @@ export function Registration() {
     const addBelowName = selectedField ? fieldName(d.items.find(x => x.key === selectedField) ?? lastItem) : lastItem ? fieldName(lastItem) : '';
     const inForm = new Set(d.items.map(x => x.key));
 
-    // Group consecutive HALF-width fields into rows for side-by-side display
-    const isHalfField = (x: FormItem) => ['name', 'mobile', 'email', 'member_id', 'department', 'year', 'blood'].includes(x.key) || x.kind === 'number' || x.kind === 'date';
-    const rows: { items: { item: FormItem; index: number }[] }[] = [];
-    d.items.forEach((x, i) => {
-      const half = isHalfField(x);
-      if (half && rows.length > 0 && rows[rows.length - 1].items.length === 1 && isHalfField(rows[rows.length - 1].items[0].item)) {
-        rows[rows.length - 1].items.push({ item: x, index: i });
-      } else {
-        rows.push({ items: [{ item: x, index: i }] });
-      }
-    });
+    const columns = columnsOf(d);
 
-    const renderFieldCard = (x: FormItem, i: number, inRow: boolean) => {
+    const renderFieldCard = (x: FormItem, i: number) => {
       const fixed = ALWAYS.includes(x.key), core = isCore(x.key), on = selectedField === x.key;
       const name = fieldName(x);
-      const half = isHalfField(x);
+      const span = spanOf(x, columns);
       const kindLabel = core ? (x.key === 'name' ? t('SHORT TEXT', 'ছোট লেখা') : x.key === 'mobile' ? t('PHONE', 'ফোন') : x.key === 'email' ? t('EMAIL', 'ইমেইল') : kinds[x.kind].toUpperCase()) : kinds[x.kind].toUpperCase();
       return (
-        <div key={x.key} id={`field-${x.key}`} className={`group/field relative flex-1 rounded-xl border bg-white transition-shadow ${on ? 'border-blue-deep ring-2 ring-blue/30 shadow-sm' : 'border-line shadow-xs hover:shadow-sm hover:border-edge'} ${inRow ? 'min-w-0' : ''}`}>
+        <div key={x.key} id={`field-${x.key}`} style={{ '--half': Math.min(2, span), '--span': span } as React.CSSProperties} className={`group/field relative min-w-0 rounded-xl border bg-white transition-shadow ${on ? 'border-blue-deep ring-2 ring-blue/30 shadow-sm' : 'border-line shadow-xs hover:shadow-sm hover:border-edge'} ${columns > 1 ? 'sm:col-[span_var(--half)]' : ''} ${columns > 2 ? 'xl:col-[span_var(--span)]' : ''}`}>
           {/* Field header bar */}
           <div className={`flex items-center gap-1.5 rounded-t-xl px-3 py-1.5 text-[0.72rem] ${on ? 'bg-blue-wash/60' : 'bg-ground/60'}`}>
             <span className="cursor-grab text-soft/60 hover:text-soft" title={t('Drag to reorder', 'ক্রম বদলাতে টানুন')}>⠿</span>
             <span className="flex items-center gap-1 font-semibold uppercase text-soft"><FieldTypeIcon kind={x.kind} core={core} fieldKey={x.key} /> {kindLabel}</span>
             {x.must && <span className="rounded-sm bg-blue-tint px-1.5 py-px text-[0.65rem] font-bold text-blue-deep">{t('REQUIRED', 'আবশ্যক')}</span>}
-            {half && <span className="rounded-sm bg-ground px-1.5 py-px text-[0.65rem] font-bold text-soft">{t('HALF', 'অর্ধেক')}</span>}
-            <span className="ml-auto text-[0.7rem] text-soft/40">{x.key}</span>
+            {columns > 1 && <span className="rounded-sm bg-ground px-1.5 py-px text-[0.65rem] font-bold text-soft" title={t('Width in columns', 'কলামে প্রস্থ')}>{span}/{columns}</span>}
+            <span className="ml-auto min-w-0 truncate text-[0.7rem] text-soft/40">{columns > 2 ? null : x.key}</span>
             <div className="ml-1 flex gap-0.5 opacity-0 transition-opacity group-hover/field:opacity-100">
               <button type="button" className="act" disabled={!i} title={t('Move up', 'উপরে নিন')} onClick={() => move(i, -1)}><Icon size={12} d="M5 12l5-5 5 5" /></button>
               <button type="button" className="act" disabled={i === d.items.length - 1} title={t('Move down', 'নিচে নিন')} onClick={() => move(i, 1)}><Icon size={12} d="M5 8l5 5 5-5" /></button>
@@ -211,6 +213,7 @@ export function Registration() {
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <button className="btn btn-sm" onClick={() => setShowPreview(true)}><Icon name="view" size={15} /><span className="max-sm:hidden">{t('Preview', 'প্রিভিউ')}</span></button>
             {online > 0 && <button className="hidden items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[0.84rem] font-medium transition-colors hover:bg-pale sm:flex" onClick={() => setShowShare(true)}><Icon name="people" size={15} className="text-soft" /><span className="max-md:hidden">{t('Submissions', 'জমা')}</span> <span className="rounded-full bg-ground px-1.5 text-[0.8rem] font-bold tabular-nums">{online}</span></button>}
             {isPublished ? (
               <button className="btn btn-sm" disabled={busy} onClick={unpublish}>{t('Unpublish', 'অপ্রকাশিত করুন')}</button>
@@ -246,17 +249,8 @@ export function Registration() {
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-pale/80">
             <div className="mx-auto w-full max-w-[64rem] px-4 py-4 sm:px-6 sm:py-5 xl:px-8">
               <div className="flex flex-col gap-2.5">
-                {rows.map((row, ri) => {
-                  if (row.items.length === 2) {
-                    return (
-                      <div key={row.items[0].item.key} className="flex gap-2.5 max-sm:flex-col">
-                        {row.items.map(({ item: x, index: i }) => renderFieldCard(x, i, true))}
-                      </div>
-                    );
-                  }
-                  const { item: x, index: i } = row.items[0];
-                  return renderFieldCard(x, i, false);
-                })}
+                {/* The same columns as on the page: one on phones, at most two on tablets. */}
+                <div className={`grid gap-2.5 ${columns > 1 ? 'sm:grid-cols-2' : ''} ${columns > 2 ? 'xl:grid-cols-[repeat(var(--cols),minmax(0,1fr))]' : ''}`} style={{ '--cols': columns } as React.CSSProperties}>{d.items.map(renderFieldCard)}</div>
 
                 {/* + Add field below "..." */}
                 <button type="button" className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-white/80 py-3.5 text-[0.86rem] font-medium text-soft transition-colors hover:border-blue hover:bg-blue-wash hover:text-blue-deep" disabled={full} onClick={() => setShowAddField(true)}>
@@ -284,7 +278,7 @@ export function Registration() {
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-5 xl:px-6">
               {rightTab === 'field' ? (
-                sel ? <FieldSettingsPanel item={sel} put={x => put(sel.key, x)} kinds={kinds} index={d.items.findIndex(x => x.key === sel.key)} total={d.items.length} onRemove={ALWAYS.includes(sel.key) ? undefined : () => removeField(sel.key)} /> : <p className="py-12 text-center text-[0.92rem] text-soft">{t('Select a field to edit its settings', 'সেটিংস সম্পাদনা করতে একটি ফিল্ড নির্বাচন করুন')}</p>
+                sel ? <FieldSettingsPanel item={sel} put={x => put(sel.key, x)} kinds={kinds} index={d.items.findIndex(x => x.key === sel.key)} total={d.items.length} columns={columns} onRemove={ALWAYS.includes(sel.key) ? undefined : () => removeField(sel.key)} /> : <p className="py-12 text-center text-[0.92rem] text-soft">{t('Select a field to edit its settings', 'সেটিংস সম্পাদনা করতে একটি ফিল্ড নির্বাচন করুন')}</p>
               ) : (
                 <SettingsPanel d={d} edit={edit} />
               )}
@@ -303,6 +297,9 @@ export function Registration() {
 
         {/* Add field modal (mobile fallback) */}
         {showAddField && <AddFieldModal full={full} left={left} inForm={inForm} onAdd={addField} onClose={() => setShowAddField(false)} />}
+
+        {/* The real page, as it is now, also before saving */}
+        {showPreview && <Dialog title={t('Preview of the form', 'ফর্মের প্রিভিউ')} size="l" onClose={() => setShowPreview(false)}><Preview d={d} /></Dialog>}
 
         {/* Share modal */}
         {showShare && f && (
@@ -384,6 +381,7 @@ export function Registration() {
                     {f.on && f.code && <button className="btn btn-sm" onClick={() => { if (!d && f.design) setD(f.design); setShowShare(true); }}><Icon name="share" size={14} />{t('Share', 'শেয়ার')}</button>}
                     <button className="btn btn-sm" onClick={openEditor}><Icon name="edit" size={14} />{t('Edit', 'সম্পাদনা')}</button>
                     <button className="btn btn-sm" onClick={() => { openEditor(); setTimeout(() => setRightTab('settings'), 50); }}><Icon name="settings" size={14} />{t('Settings', 'সেটিংস')}</button>
+                    <button className="btn btn-sm btn-red" disabled={busy} onClick={remove}><Icon name="trash" size={14} />{t('Delete', 'মুছুন')}</button>
                   </div>
                 </td>
               </tr>
@@ -464,7 +462,7 @@ function FieldTypeIcon({ kind, core, fieldKey }: { kind: FormKind; core: boolean
 
 // ===================== FIELD SETTINGS PANEL (right sidebar) =====================
 
-function FieldSettingsPanel({ item: x, put, kinds, index, total, onRemove }: { item: FormItem; put: (p: Partial<FormItem>) => void; kinds: Record<FormKind, string>; index: number; total: number; onRemove?: () => void }) {
+function FieldSettingsPanel({ item: x, put, kinds, index, total, columns, onRemove }: { item: FormItem; put: (p: Partial<FormItem>) => void; kinds: Record<FormKind, string>; index: number; total: number; columns: number; onRemove?: () => void }) {
   const { t, say } = useApp(), e = useEvent().event.data;
   const core = isCore(x.key), fixed = ALWAYS.includes(x.key);
 
@@ -500,6 +498,15 @@ function FieldSettingsPanel({ item: x, put, kinds, index, total, onRemove }: { i
         </div>
       )}
 
+      {/* WIDTH */}
+      {columns > 1 && x.kind !== 'note' && (
+        <div className="flex flex-col gap-4 border-t border-line pt-4">
+          <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Layout', 'বিন্যাস')}</p>
+          <Select label={t('Width in columns', 'কলামে প্রস্থ')} value={String(x.cols ? Math.min(x.cols, columns) : '')} onChange={v => put({ cols: Number(v) || undefined })}
+            options={[{ value: '', label: t('Automatic', 'স্বয়ংক্রিয়') }, ...Array.from({ length: columns }, (_, i) => ({ value: String(i + 1), label: i + 1 === columns ? t(`${i + 1} (full width)`, `${i + 1} (পুরো প্রস্থ)`) : String(i + 1) }))]} />
+        </div>
+      )}
+
       {/* ANSWER */}
       <div className="flex flex-col gap-4 border-t border-line pt-4">
         <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Answer', 'উত্তর')}</p>
@@ -516,13 +523,15 @@ function FieldSettingsPanel({ item: x, put, kinds, index, total, onRemove }: { i
 // ===================== SETTINGS PANEL (right sidebar) =====================
 
 function SettingsPanel({ d, edit }: { d: FormDesign; edit: (x: Partial<FormDesign>) => void }) {
-  const { t } = useApp();
+  const { t } = useApp(), e = useEvent().event.data, ways = waysOf(e).length;
   return (
     <div className="flex flex-col gap-5">
       {/* Design */}
       <div className="flex flex-col gap-4">
         <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Design', 'ডিজাইন')}</p>
         <Field label={t('Colour', 'রং')}>{() => <div className="flex flex-wrap gap-2">{COLOURS.map((c, i) => <button key={c} type="button" aria-pressed={d.color === c} aria-label={c ? t(`Colour ${i}`, `রং ${i}`) : t('Colour of the website', 'ওয়েবসাইটের রং')} className={`size-8 rounded-full ring-offset-1 ${d.color === c ? 'ring-2 ring-blue' : 'ring-1 ring-black/10'}`} style={{ background: c || 'var(--ocean)' }} onClick={() => edit({ color: c })} />)}</div>}</Field>
+        <Select label={t('Columns in each row', 'প্রতি সারিতে কলাম')} value={String(columnsOf(d))} onChange={v => edit({ columns: Number(v) })} options={[1, 2, 3, 4].map(n => ({ value: String(n), label: n === 1 ? t('1 column', '১ কলাম') : t(`${n} columns`, `${'০১২৩৪'[n]} কলাম`) }))} />
+        <p className="hint -mt-2">{t('Tablets show two at most, phones one. The width of one field is set under Field.', 'ট্যাবলেটে সর্বোচ্চ দুটি, ফোনে একটি দেখায়। একটি ফিল্ডের প্রস্থ ফিল্ড ট্যাবে ঠিক করা যায়।')}</p>
         <BiField label={t('Heading', 'শিরোনাম')} value={d.title} placeholder={t('Your details', 'আপনার তথ্য')} onChange={title => edit({ title })} />
         <BiField label={t('Text above fields', 'ফিল্ডের ওপরের লেখা')} lines={2} value={d.intro} onChange={intro => edit({ intro })} />
         <BiField label={t('Button text', 'বোতামের লেখা')} value={d.button} placeholder={t('Register', 'নিবন্ধন করুন')} onChange={button => edit({ button })} />
@@ -541,7 +550,7 @@ function SettingsPanel({ d, edit }: { d: FormDesign; edit: (x: Partial<FormDesig
         <TextField label={t('Last day to register', 'নিবন্ধনের শেষ দিন')} type="date" min={today()} value={d.until} onChange={until => edit({ until })} hint={t('Empty: until the day of the event.', 'ফাঁকা রাখলে: অনুষ্ঠানের দিন পর্যন্ত।')} />
         <TextField label={t('Most registrations', 'সর্বোচ্চ নিবন্ধন')} inputMode="numeric" value={d.most ? String(d.most) : ''} placeholder={t('No limit', 'সীমা নেই')} onChange={x => edit({ most: Math.min(5000, Number(toLatinDigits(x).replace(/\D/g, '')) || 0) })} hint={t('The form closes by itself when it is reached.', 'সংখ্যা পূর্ণ হলে ফর্ম নিজে থেকে বন্ধ হয়।')} />
         <Tick label={t('I check each registration first', 'প্রতিটি নিবন্ধন আগে আমি দেখব')} hint={t('New people come as "Not participating".', 'নতুন নাম "অংশ নিচ্ছেন না" হিসেবে আসবে।')} checked={d.check} onChange={check => edit({ check })} />
-        <Tick label={t('Show the fee and how to pay', 'ফি ও টাকা দেওয়ার নিয়ম দেখান')} checked={d.pay} onChange={pay => edit({ pay })} />
+        <Tick label={t('Show the fee and how to pay', 'ফি ও টাকা দেওয়ার নিয়ম দেখান')} hint={!e.fee ? t('This event has no fee yet. Set it under Event details.', 'এই অনুষ্ঠানের ফি দেওয়া হয়নি। অনুষ্ঠানের তথ্যে লিখুন।') : ways ? t('The form also asks for the payment: method, amount, transaction ID and receipt.', 'ফর্মে পেমেন্টও চাওয়া হবে: মাধ্যম, পরিমাণ, লেনদেন আইডি ও রসিদ।') : t('To collect payments with the form, add payment methods under Event details.', 'ফর্মে পেমেন্ট নিতে অনুষ্ঠানের তথ্যে পেমেন্ট মাধ্যম যোগ করুন।')} checked={d.pay} onChange={pay => edit({ pay })} />
         <Tick label={t('Offer to register another person', 'আরেকজনের নিবন্ধনের সুযোগ দিন')} checked={d.again} onChange={again => edit({ again })} />
       </div>
     </div>

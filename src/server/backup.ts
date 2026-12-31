@@ -15,6 +15,7 @@ const TABLES = {
   designs: { key: ['id'], json: ['data'], rest: ['position', 'updated_at'], part: 20 },
   people: { key: ['event_id', 'id'], json: ['data', 'photo', 'crop', 'card'], rest: ['sl', 'code', 'made_at', 'printed_at', 'arrived_at', 'invited_at', 'answer', 'answered_at', 'created_at', 'updated_at', 'deleted_at'], part: 500 },
   payments: { key: ['event_id', 'id'], json: ['data'], rest: ['created_at', 'updated_at', 'deleted_at'], part: 500 },
+  payment_submissions: { key: ['event_id', 'id'], json: ['data'], rest: ['person_id', 'proof_file', 'status', 'reject_reason', 'created_at', 'updated_at'], part: 500 },
 } as const;
 const tableOf = (name: string) => (Object.hasOwn(TABLES, name) ? TABLES[name as BackupTable] : stop('This backup file is not complete', 'ব্যাকআপ ফাইলটি সম্পূর্ণ নয়'));
 
@@ -41,7 +42,7 @@ export const restoreRows = async (c: Member, table: BackupTable, rows: Row[]) =>
     const out: Row = {};
     for (const k of key) out[k] = text(r[k]) ?? stop('This backup file is not complete', 'ব্যাকআপ ফাইলটি সম্পূর্ণ নয়');
     for (const k of texts) out[k] = r[k] && typeof r[k] === 'object' ? JSON.stringify(r[k]) : k === 'data' ? '{}' : null;
-    for (const k of rest) out[k] = k.endsWith('_at') ? (date(r[k]) ?? (k === 'created_at' || k === 'updated_at' ? t : null)) : k === 'sl' || k === 'position' ? Math.round(Number(r[k])) || 0 : k === 'answer' ? (r[k] === 'yes' || r[k] === 'no' ? r[k] : null) : (text(r[k]) ?? (k === 'code' ? newCode() : 'arc'));
+    for (const k of rest) out[k] = k.endsWith('_at') ? (date(r[k]) ?? (k === 'created_at' || k === 'updated_at' ? t : null)) : k === 'sl' || k === 'position' ? Math.round(Number(r[k])) || 0 : k === 'answer' ? (r[k] === 'yes' || r[k] === 'no' ? r[k] : null) : k === 'status' ? (r[k] === 'verified' || r[k] === 'rejected' ? r[k] : 'pending') : k === 'reject_reason' ? text(r[k], 600) : k === 'proof_file' ? text(r[k]) : k === 'person_id' ? (text(r[k]) ?? '') : (text(r[k]) ?? (k === 'code' ? newCode() : 'arc'));
     return out;
   });
   const cols = [...key, ...texts, ...rest], others = cols.filter(k => !(key as readonly string[]).includes(k)), db = c.env.DB;

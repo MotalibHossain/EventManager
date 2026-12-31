@@ -2,6 +2,7 @@ import { isShort } from '@/lib/short';
 import { clock, minutes } from '@/lib/plans';
 import type { Bi, Design, Photo } from '@/cards/types';
 import type { Bundle, Home, Lists, MoneyChange, PersonChange } from '@/lib/api';
+import { MOST_PAID } from '@/lib/pay';
 import type { EventData, EventRow, Known, MoneyItem, PaymentSubmission, Person, PersonData, Settings } from '@/lib/types';
 import { all, list, merge, parts, people, PERSON, raw } from './data';
 import { json, newCode, newId, now, stop } from './env';
@@ -315,10 +316,10 @@ export const markArrived = async (c: Member, code: string, on: boolean) => {
 
 // ---- Payment submissions ----
 
-type PaymentRow = { id: string; person_id: string; data: string; proof_file: string | null; status: string; reject_reason: string | null; created_at: string; updated_at: string };
-const toPayment = (r: PaymentRow): PaymentSubmission => {
+export type PaymentRow = { id: string; person_id: string; data: string; proof_file: string | null; status: string; reject_reason: string | null; created_at: string; updated_at: string };
+export const toPayment = (r: PaymentRow): PaymentSubmission => {
   const d = JSON.parse(r.data);
-  return { id: r.id, personId: r.person_id, method: d.method ?? '', transactionId: d.transaction_id ?? '', amount: d.amount ?? 0, date: d.date ?? '', note: d.note ?? '', proofFile: r.proof_file, status: r.status as PaymentSubmission['status'], rejectReason: r.reject_reason ?? '', createdAt: r.created_at, updatedAt: r.updated_at };
+  return { id: r.id, personId: r.person_id, method: d.method ?? '', transactionId: d.transaction_id ?? '', amount: d.amount ?? 0, date: d.date ?? '', note: d.note ?? '', proofFile: r.proof_file, status: r.status as PaymentSubmission['status'], rejectReason: r.reject_reason ?? '', createdAt: r.created_at, updatedAt: r.updated_at, persons: d.persons ?? 0, fee: d.fee ?? 0, pdf: d.pdf === true };
 };
 
 export const paymentSubmissions = async (c: Member, eventId: string): Promise<PaymentSubmission[]> => {
@@ -328,6 +329,8 @@ export const paymentSubmissions = async (c: Member, eventId: string): Promise<Pa
 
 export const savePaymentSubmission = async (c: Member, eventId: string, id: string | null, change: { personId?: string; method?: string; transactionId?: string; amount?: number; date?: string; note?: string; proofFile?: string | null; status?: PaymentSubmission['status']; rejectReason?: string }): Promise<PaymentSubmission> => {
   const t = now();
+  if ((change.amount !== undefined || !id) && !(typeof change.amount === 'number' && change.amount > 0 && change.amount <= MOST_PAID)) stop('Please check the amount', 'টাকার পরিমাণটি দেখে নিন');
+  if (change.status !== undefined && !['pending', 'verified', 'rejected'].includes(change.status)) stop('Please check the status', 'অবস্থাটি দেখে নিন');
   if (id) {
     const data: Record<string, unknown> = {};
     if (change.method !== undefined) data.method = change.method;
@@ -340,11 +343,12 @@ export const savePaymentSubmission = async (c: Member, eventId: string, id: stri
     if (Object.keys(data).length) { sets.push(`data = json_patch(data, ?)`); args.push(json(data)); }
     if (change.proofFile !== undefined) { sets.push('proof_file = ?'); args.push(change.proofFile); }
     if (change.status) { sets.push('status = ?'); args.push(change.status); }
-    if (change.rejectReason !== undefined) { sets.push('reject_reason = ?'); args.push(change.rejectReason); }
+    if (change.rejectReason !== undefined) { sets.push('reject_reason = ?'); args.push(String(change.rejectReason ?? '').slice(0, 600)); }
     const r = await c.env.DB.prepare(`update payment_submissions set ${sets.join(', ')} where space_id = ? and event_id = ? and id = ? returning *`).bind(...args, c.who.space, eventId, id).first<PaymentRow>();
     return toPayment(r ?? gone());
   }
   const pid = change.personId ?? '';
+  if (!(await c.env.DB.prepare(`select 1 from people where ${inEvent} and id = ? and deleted_at is null`).bind(c.who.space, eventId, pid).first())) gone();
   const data = json({ method: change.method ?? '', transaction_id: change.transactionId ?? '', amount: change.amount ?? 0, date: change.date ?? '', note: change.note ?? '' });
   const r = await c.env.DB.prepare('insert into payment_submissions (id, space_id, event_id, person_id, data, proof_file, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning *').bind(newId(), c.who.space, eventId, pid, data, change.proofFile ?? null, 'pending', t, t).first<PaymentRow>();
   return toPayment(r!);
@@ -352,4 +356,5 @@ export const savePaymentSubmission = async (c: Member, eventId: string, id: stri
 
 export const removePaymentSubmission = async (c: Member, eventId: string, id: string) => {
   await c.env.DB.prepare('delete from payment_submissions where space_id = ? and event_id = ? and id = ?').bind(c.who.space, eventId, id).run();
+  await c.env.DB.prepare('update spaces set tidy = 1 where id = ?').bind(c.who.space).run();
 };

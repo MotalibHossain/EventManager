@@ -242,18 +242,24 @@ function ShareIt({ f, open, busy }: { f: RegForm; open: (on: boolean) => unknown
 }
 
 /** The real page, a moment after the last change. It is only looked at: nothing in it can be pressed. */
-function Preview({ d }: { d: FormDesign }) {
-  const { t, lang } = useApp(), { event } = useEvent(), [html, setHtml] = useState(''), [state, setState] = useState<'open' | 'done'>('open'), [height, setHeight] = useState(700), latest = useRef(0), first = useRef(true);
+export function Preview({ d }: { d: FormDesign }) {
+  const { t, lang } = useApp(), { event } = useEvent(), [html, setHtml] = useState(''), [state, setState] = useState<'open' | 'done'>('open'), [height, setHeight] = useState(700), [on, setOn] = useState<'computer' | 'phone'>('computer'), [room, setRoom] = useState(0), frame = useRef<HTMLDivElement>(null), latest = useRef(0), first = useRef(true);
   useEffect(() => {
     const n = ++latest.current, id = setTimeout(async () => { first.current = false; try { const r = await previewForm(event.id, d, lang, state); if (r.ok && n === latest.current) setHtml(r.data); } catch { /* Without internet the last view stays. */ } }, first.current ? 0 : 450);
     return () => clearTimeout(id);
   }, [d, lang, state, event.id]);
+  // As wide as a real screen and then made smaller, so the columns stand as visitors see them.
+  useEffect(() => { const at = frame.current; if (!at) return; const o = new ResizeObserver(() => setRoom(at.clientWidth)); o.observe(at); return () => o.disconnect(); }, []);
+  const wide = on === 'phone' ? 390 : 1100, scale = room ? Math.min(1, room / wide) : 1;
   /** As high as the page in it, also after its letters have arrived, so only the window scrolls. */
-  const fit = (at: Document | null) => { if (!at?.body) return; at.documentElement.style.overflow = 'hidden'; at.body.style.minHeight = '0'; const now = () => at.body && setHeight(Math.max(320, Math.ceil(at.body.getBoundingClientRect().height))); now(); at.fonts.ready.then(now); };
+  const fit = (at: Document | null) => { if (!at?.body) return; at.documentElement.style.overflow = 'hidden'; at.body.style.minHeight = '0'; const now = () => at.body && setHeight(Math.max(320, Math.ceil(at.body.getBoundingClientRect().height))); now(); at.fonts.ready.then(now); if (at.defaultView) at.defaultView.onresize = now; };
   return (
     <div className="flex flex-col gap-3">
-      <Choice small hideLabel label={t('Preview', 'প্রিভিউ')} value={state} onChange={setState} options={[{ value: 'open', label: t('The form', 'ফর্ম') }, { value: 'done', label: t('After sending', 'পাঠানোর পর') }]} />
-      {html ? <iframe title={t('Preview of the form', 'ফর্মের প্রিভিউ')} srcDoc={html} sandbox="allow-same-origin" tabIndex={-1} className="pointer-events-none w-full rounded-xl border border-line bg-white" style={{ height }} onLoad={x => fit(x.currentTarget.contentDocument)} /> : <p className="hint" role="status">{t('Loading…', 'লোড হচ্ছে…')}</p>}
+      <div className="flex flex-wrap gap-2.5"><Choice small hideLabel label={t('Preview', 'প্রিভিউ')} value={state} onChange={setState} options={[{ value: 'open', label: t('The form', 'ফর্ম') }, { value: 'done', label: t('After sending', 'পাঠানোর পর') }]} />
+        <Choice small hideLabel label={t('Screen', 'স্ক্রিন')} value={on} onChange={setOn} options={[{ value: 'computer', label: t('Computer', 'কম্পিউটার') }, { value: 'phone', label: t('Phone', 'ফোন') }]} /></div>
+      <div ref={frame} className="overflow-hidden" style={{ height: html ? height * scale : undefined }}>
+      {html ? <iframe title={t('Preview of the form', 'ফর্মের প্রিভিউ')} srcDoc={html} sandbox="allow-same-origin" tabIndex={-1} className="pointer-events-none max-w-none origin-top-left rounded-xl border border-line bg-white" style={{ height, width: wide, transform: `scale(${scale})` }} onLoad={x => fit(x.currentTarget.contentDocument)} /> : <p className="hint" role="status">{t('Loading…', 'লোড হচ্ছে…')}</p>}
+      </div>
     </div>
   );
 }

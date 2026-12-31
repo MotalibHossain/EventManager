@@ -4,7 +4,7 @@ import { backupHead, backupRows, restoreRows, restoreSettings, type Backup, type
 type Report = (done: number, total: number) => void;
 type Row = Backup['tables']['people'][number];
 /** In this order, so that every row finds the event it belongs to. */
-const ORDER: BackupTable[] = ['events', 'designs', 'event_designs', 'people', 'payments'];
+const ORDER: BackupTable[] = ['events', 'designs', 'event_designs', 'people', 'payments', 'payment_submissions'];
 async function must<T>(r: Promise<Result<T>>) { const x = await r; if (!x.ok) throw new Error(x.error.en); return x.data; }
 /** Do the same for every item, a few at a time. */
 async function each<T>(list: T[], work: (x: T) => Promise<void>, report: (done: number) => void, atOnce = 5) {
@@ -55,7 +55,7 @@ export async function restoreBackup(file: File, report: Report) {
     const data = zip[`files/${f.id}`], thumb = zip[`thumbs/${f.id}`];
     if (!data) return;
     const form = new FormData();
-    form.set('file', new Blob([data as BlobPart])); form.set('width', String(f.width)); form.set('height', String(f.height));
+    form.set('file', new Blob([data as BlobPart])); form.set('width', String(f.width)); form.set('height', String(f.height)); if (f.mime === 'application/pdf') form.set('as', 'proof');
     if (thumb && thumb.length !== data.length) form.set('thumb', new Blob([thumb as BlobPart]));
     const r = await fetch('/api/files', { method: 'POST', headers: { 'x-em': '1' }, body: form });
     if (!r.ok) throw new Error((await r.json().catch(() => null) as { error?: { en: string } } | null)?.error?.en ?? `picture ${f.id}`);

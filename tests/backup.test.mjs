@@ -5,17 +5,17 @@ import { bi, design, event, png, website } from './helper.mjs';
 let site;
 before(async () => { site = await website(); });
 after(() => site.stop());
-const TABLES = ['events', 'designs', 'event_designs', 'people', 'payments'];
+const TABLES = ['events', 'designs', 'event_designs', 'people', 'payments', 'payment_submissions'];
 const take = async v => { const out = { ...(await v.call('backupHead')), tables: {} }; for (const t of TABLES) { out.tables[t] = []; for (let at = ''; ;) { const { rows, next } = await v.call('backupRows', t, at); out.tables[t].push(...rows); if (!next) break; at = next; } } return out; };
 const put = async (v, b) => { await v.call('restoreSettings', b.settings); for (const t of TABLES) for (let i = 0; i < (b.tables[t] ?? []).length; i += 200) await v.call('restoreRows', t, b.tables[t].slice(i, i + 200)); };
 
 test('everything comes back in another account, twice the same', async () => {
   const a = await site.visitor().join('from@example.com', 'From Club'), id = await a.call('createEvent', event(), undefined, design()), f = await a.upload(png(5));
   await a.call('importPeople', id, Array.from({ length: 700 }, (_, i) => ({ data: { name: `Member ${i}` } }))); await a.call('savePerson', id, null, { data: { name: 'Edited' }, photo: { id: f.id, w: 1, h: 1 }, crop: { x: 0.4, y: 0.5, z: 2 }, card: { design: 'orbit' } });
-  await a.call('saveMoney', id, null, { kind: 'in', what: 'Sponsor', amount: 100 }); await a.call('saveLibraryDesign', design('own-1', 'Own')); await a.call('saveSettings', { greeting: bi('Hello') });
+  await a.call('saveMoney', id, null, { kind: 'in', what: 'Sponsor', amount: 100 }); const payer = (await a.call('bundle', id)).people[0], sub = await a.call('savePaymentSubmission', id, null, { personId: payer.id, method: 'bKash', transactionId: 'T1', amount: 500 }); await a.call('savePaymentSubmission', id, sub.id, { status: 'rejected', rejectReason: 'x'.repeat(200) }); await a.call('savePaymentSubmission', id, null, { personId: payer.id, method: 'Cash', amount: 5, proofFile: f.id }); await a.call('saveLibraryDesign', design('own-1', 'Own')); await a.call('saveSettings', { greeting: bi('Hello') });
   const file = await take(a); assert.equal(file.kind, 'eventmanager-backup'); assert.equal(file.tables.people.length, 701); assert.equal(file.files.length, 1); assert.ok(!/@example\.com|password/.test(JSON.stringify(file)), 'accounts are not in a backup');
   const b = await site.visitor().join('to@example.com', 'To Club'); await put(b, file); await put(b, file);
-  const [x, y] = [await a.call('bundle', id), await b.call('bundle', id)]; assert.deepEqual(y, x); assert.equal((await b.call('mySettings')).greeting.en, 'Hello'); assert.equal((await b.call('home')).designs.length, 1);
+  const [x, y] = [await a.call('bundle', id), await b.call('bundle', id)]; assert.deepEqual(y, x); assert.equal(y.paymentSubmissions.length, 2); assert.equal((await b.call('mySettings')).greeting.en, 'Hello'); assert.equal((await b.call('home')).designs.length, 1);
 });
 
 test('a backup of the first website, ARRP Events, still fits', async () => {

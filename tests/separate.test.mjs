@@ -34,8 +34,8 @@ test('club B gets nothing of club A, whatever it asks', async () => {
     ['saveMoney', ev, money.id, { amount: 1 }], ['saveMoney', mine, money.id, { amount: 1 }], ['saveMoney', ev, null, { what: 'x', amount: 1 }], ['removeMoney', ev, money.id], ['removeMoney', mine, money.id],
     ['paymentSubmissions', ev], ['paymentSubmissions', mine], ['savePaymentSubmission', ev, paid.id, { status: 'verified' }], ['savePaymentSubmission', mine, paid.id, { status: 'verified' }], ['savePaymentSubmission', ev, null, { personId: person.id, amount: 1 }], ['removePaymentSubmission', ev, paid.id], ['removePaymentSubmission', mine, paid.id],
     ['chooseDesign', ev, design('x')], ['saveEventDesign', ev, design('desk', 'Taken')], ['removeLibraryDesign', 'own-1'],
-    ['regForm', ev], ['setRegForm', ev, { on: true, ask: ['paid'] }], ['shorts', ev], ['saveShorts', ev, { 'https://site.example/y': 'https://is.gd/Other_abc' }], ['previewForm', ev, { items: [] }, 'en', 'open'],
-    ['backupHead'], ['backupRows', 'events', ''], ['backupRows', 'people', ''], ['backupRows', 'payments', ''], ['backupRows', 'designs', ''], ['backupRows', 'event_designs', ''], ['listTeam'],
+    ['regForm', ev], ['removeRegForm', ev], ['removeRegForm', mine], ['setRegForm', ev, { on: true, ask: ['paid'] }], ['shorts', ev], ['saveShorts', ev, { 'https://site.example/y': 'https://is.gd/Other_abc' }], ['previewForm', ev, { items: [] }, 'en', 'open'],
+    ['backupHead'], ['backupRows', 'events', ''], ['backupRows', 'people', ''], ['backupRows', 'payments', ''], ['backupRows', 'payment_submissions', ''], ['backupRows', 'designs', ''], ['backupRows', 'event_designs', ''], ['listTeam'],
   ];
   for (const [f, ...args] of tries) { const r = await b.ask(f, ...args); seen.push([f, r]); assert.doesNotMatch(JSON.stringify(r), /Secret|01700000000|a@example\.com|Club A/, `${f} told something`); }
   assert.deepEqual(await all(), before_, 'something of club A was changed');

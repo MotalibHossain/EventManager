@@ -31,6 +31,8 @@ export const setRegForm = async (c: Member, event: string, change: { on?: boolea
     on conflict (space_id, event_id) do update set open = excluded.open, ask = excluded.ask, design = excluded.design returning code`).bind(newCode(), c.who.space, event, on ? 1 : 0, json(ask), design && json(design), now()).first<{ code: string }>();
   return { code: r!.code, on: Boolean(on), ask, design };
 };
+/** The form and its address go for good. The people who registered and their payments are in tables of their own and stay. */
+export const removeRegForm = async (c: Member, event: string) => { await c.env.DB.prepare('delete from forms where space_id = ? and event_id = ?').bind(c.who.space, event).run(); };
 
 // ---- For whoever has the link ----
 
@@ -106,25 +108,25 @@ const same = (a: PersonData, b: PersonData) => [Boolean(a.mobile) && a.mobile ==
 const HELD = (wait: boolean) => `json_extract(data, '$.viaForm') = 'yes'${wait ? '' : " and coalesce(json_extract(data, '$.takesPart'), '') <> 'no'"}`;
 export const isFull = async (env: Env, f: Open) => f.design.most > 0 && ((await env.DB.prepare(`select count(*) as n from people where space_id = ? and event_id = ? and deleted_at is null and ${HELD(f.design.check)}`).bind(f.space, f.event).first<{ n: number }>())?.n ?? 0) >= f.design.most;
 
-/** Put somebody into the list. Who is there already is not added again, and details the committee has written are not touched. */
-export async function enter(env: Env, f: Open, d: PersonData): Promise<'done' | 'full'> {
+/** Put somebody into the list, and tell their id, or null when there is no place left. Who is there already is not added again, and details the committee has written are not touched. */
+export async function enter(env: Env, f: Open, d: PersonData): Promise<string | null> {
   const { most, check } = f.design, t = now(), r = await env.DB.prepare(`select count(*) as n, count(*) filter (where ${HELD(check)}) as held, json_group_array(json_object('id', id, 'data', json(data))) filter (where json_extract(data, '$.mobile') = ?3 or (?4 <> '' and json_extract(data, '$.member_id') = ?4)) as near
     from people where space_id = ?1 and event_id = ?2 and deleted_at is null`).bind(f.space, f.event, d.mobile, d.member_id ?? '').first<{ n: number; held: number; near: string }>(), full = most > 0 && (r?.held ?? 0) >= most;
   const here = (JSON.parse(r?.near ?? '[]') as { id: string; data: PersonData }[]).find(p => same(p.data, d));
   if (here) {
-    if (full && here.data.viaForm !== 'yes') return 'full';
+    if (full && here.data.viaForm !== 'yes') return null;
     // From the list of all members to the participants, with what was still missing.
     const back = !check && here.data.takesPart === 'no', news = Object.fromEntries(Object.entries(d).filter(([k, v]) => v && (!here.data[k] || (k === 'persons' && back)))), changed = back || Object.keys(news).length > 0;
     await env.DB.prepare(`update people set data = json_patch(data, ?)${changed ? ', updated_at = ?' : ''} where space_id = ? and event_id = ? and id = ?`).bind(json({ ...news, ...(back ? { takesPart: 'yes' } : {}), viaForm: 'yes' }), ...(changed ? [t] : []), f.space, f.event, here.id).run();
-    return 'done';
+    return here.id;
   }
-  if (full || (r?.n ?? 0) >= 5000) return 'full';
-  const passes = f.e.passTypes ?? [], pass = (d.member_id ? ['member'] : ['participant', 'member']).find(id => passes.some(p => p.id === id)) ?? passes[0]?.id ?? '';
+  if (full || (r?.n ?? 0) >= 5000) return null;
+  const id = newId(), passes = f.e.passTypes ?? [], pass = (d.member_id ? ['member'] : ['participant', 'member']).find(id => passes.some(p => p.id === id)) ?? passes[0]?.id ?? '';
   // Pressing the button twice sends the form twice, at the same moment. The database lets only one of them in.
   const done = await env.DB.prepare(`insert into people (space_id, event_id, id, sl, data, code, created_at, updated_at) select ?1, ?2, ?3, coalesce(max(sl), 0) + 1, ?4, ?5, ?6, ?6 from people where space_id = ?1 and event_id = ?2 and deleted_at is null
     having coalesce(max(json_extract(data, '$.mobile') = ?7 and coalesce(json_extract(data, '$.name'), json_extract(data, '$.name_bn')) = ?8), 0) = 0 and (?9 = 0 or count(*) filter (where ${HELD(check)}) < ?9)`)
-    .bind(f.space, f.event, newId(), json({ ...d, pass, viaForm: 'yes', ...(check ? { takesPart: 'no' } : {}) }), newCode(), t, d.mobile, d.name ?? d.name_bn, most).run();
+    .bind(f.space, f.event, id, json({ ...d, pass, viaForm: 'yes', ...(check ? { takesPart: 'no' } : {}) }), newCode(), t, d.mobile, d.name ?? d.name_bn, most).run();
   // Not written: the same form a second time, or somebody else took the last place a moment ago.
-  if (!done.meta.changes && most) return (await env.DB.prepare(`select 1 from people where space_id = ? and event_id = ? and deleted_at is null and json_extract(data, '$.mobile') = ? and coalesce(json_extract(data, '$.name'), json_extract(data, '$.name_bn')) = ?`).bind(f.space, f.event, d.mobile, d.name ?? d.name_bn).first()) ? 'done' : 'full';
-  return 'done';
+  if (!done.meta.changes) return (await env.DB.prepare(`select id from people where space_id = ? and event_id = ? and deleted_at is null and json_extract(data, '$.mobile') = ? and coalesce(json_extract(data, '$.name'), json_extract(data, '$.name_bn')) = ?`).bind(f.space, f.event, d.mobile, d.name ?? d.name_bn).first<{ id: string }>())?.id ?? null;
+  return id;
 }

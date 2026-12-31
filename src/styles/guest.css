@@ -13,4 +13,4 @@
   button { cursor: pointer; }
   :focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; border-radius: 0.4rem; }
 }
-@utility wrap { width: min(100% - 2.5rem, 42rem); margin-inline: auto; }
+@utility wrap { width: min(100% - 2.5rem, var(--wide, 42rem)); margin-inline: auto; }

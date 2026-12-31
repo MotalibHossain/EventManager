@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { patchPeople, removeMoney, saveMoney, savePaymentSubmission, removePaymentSubmission, type MoneyChange } from '@/client/api';
+import { patchPeople, regForm, removeMoney, saveMoney, savePaymentSubmission, removePaymentSubmission, type MoneyChange } from '@/client/api';
 import { imageUrl } from '@/cards/CardSvg';
 import { PLANS } from '@/cards/posters';
 import type { Bi, Lang } from '@/cards/types';
 import { writeXlsx } from '@/excel/write';
 import { joins, saysText } from '@/lib/joining';
+import { pathOf } from '@/lib/link';
+import { extraOf } from '@/lib/pay';
 import { accountRows, accounts, amountOf, personsOf, type Accounts, type Line } from '@/lib/money';
 import { download, fileName, reason, uploadPhoto } from '@/lib/photos';
 import { lineFor, lookFor, newKey } from '@/lib/plans';
@@ -338,7 +340,7 @@ function PaidBox({ value, name, onSave }: { value: number; name: string; onSave:
 const STATUS_STYLE: Record<PaymentSubmission['status'], string> = { pending: 'bg-amber-wash text-amber', verified: 'bg-green-wash text-green', rejected: 'bg-red-wash text-red' };
 
 function Submissions() {
-  const { t, say, lang, save, note, ask } = useApp(), { event, joining: people, paymentSubmissions: subs, putPaymentSub, dropPaymentSub } = useEvent();
+  const { t, say, lang, save, note, ask } = useApp(), { event, people, paymentSubmissions: subs, putPaymentSub, dropPaymentSub } = useEvent();
   const [filter, setFilter] = useState<'all' | PaymentSubmission['status']>('all'), [find, setFind] = useState(''), [open, setOpen] = useState<PaymentSubmission | null>(null);
   const statusLabel = (s: PaymentSubmission['status']) => s === 'pending' ? t('Pending', 'অপেক্ষমাণ') : s === 'verified' ? t('Verified', 'যাচাইকৃত') : t('Rejected', 'প্রত্যাখ্যাত');
   const nameOf = (personId: string) => { const p = people.find(x => x.id === personId); return p ? (lang === 'bn' ? p.data.name_bn || p.data.name : p.data.name || p.data.name_bn) || t('No name', 'নাম নেই') : t('Unknown', 'অজানা'); };
@@ -399,7 +401,14 @@ function Submissions() {
 }
 
 function SubmissionDetail({ sub: s, onClose, onVerify, onReject, onRevert, onRemove }: { sub: PaymentSubmission; onClose: () => void; onVerify: () => void; onReject: (reason: string) => void; onRevert: () => void; onRemove: () => void }) {
-  const { t, say, lang } = useApp(), { joining: people } = useEvent();
+  // Also those who wait to be accepted: they have paid, but do not take part yet.
+  const { t, say, lang, save, note } = useApp(), { event, people } = useEvent(), origin = useOrigin();
+  const copyLink = async () => {
+    const f = await save(regForm(event.id));
+    if (!f) return;
+    if (!f.code) return note(t('The form was deleted, so there is no link.', 'ফর্মটি মুছে ফেলা হয়েছে, তাই লিংক নেই।'), { bad: true });
+    await navigator.clipboard.writeText(`${new URL(pathOf(event.data, 'r', f.code, origin), location.origin).href}?l=${lang}&p=${s.id}`); note(t('Link copied', 'লিংক কপি হয়েছে'));
+  };
   const p = people.find(x => x.id === s.personId), name = p ? (lang === 'bn' ? p.data.name_bn || p.data.name : p.data.name || p.data.name_bn) || t('No name', 'নাম নেই') : t('Unknown', 'অজানা');
   const d = dateParts(s.date), statusLabel = s.status === 'pending' ? t('Pending', 'অপেক্ষমাণ') : s.status === 'verified' ? t('Verified', 'যাচাইকৃত') : t('Rejected', 'প্রত্যাখ্যাত');
   const [reason, setReason] = useState(s.rejectReason);
@@ -411,13 +420,15 @@ function SubmissionDetail({ sub: s, onClose, onVerify, onReject, onRevert, onRem
         <dt>{t('Method', 'মাধ্যম')}</dt><dd>{s.method || '—'}</dd>
         <dt>{t('Transaction ID', 'লেনদেন আইডি')}</dt><dd className="font-mono text-[0.95rem]">{s.transactionId || '—'}</dd>
         <dt>{t('Amount', 'পরিমাণ')}</dt><dd className="font-semibold tabular-nums">{say(taka(s.amount))}</dd>
+        {s.persons > 0 && <><dt>{t('Fee', 'ফি')}</dt><dd className="tabular-nums">{say(digits(s.persons))} × {say(taka(s.fee))}{extraOf(s.amount, s.persons, s.fee) > 0 && <> + {say(taka(extraOf(s.amount, s.persons, s.fee)))} {t('additional', 'অতিরিক্ত')}</>}</dd></>}
         <dt>{t('Date', 'তারিখ')}</dt><dd>{d ? say(d.short) : s.date || '—'}</dd>
         <dt>{t('Status', 'অবস্থা')}</dt><dd><span className={`tag ${STATUS_STYLE[s.status]}`}>{statusLabel}</span></dd>
         {s.note && <><dt>{t('Note', 'মন্তব্য')}</dt><dd>{s.note}</dd></>}
       </dl>
       {s.status === 'pending' && <div className="mt-2"><TextField label={t('Reject reason (optional)', 'প্রত্যাখ্যানের কারণ (ঐচ্ছিক)')} value={reason} onChange={setReason} hint={t('Fill in before rejecting', 'প্রত্যাখ্যান করার আগে লিখুন')} /></div>}
       {s.status === 'rejected' && s.rejectReason && <p className="mt-2 rounded-lg bg-red-wash px-3.5 py-2.5 text-red"><strong>{t('Reason', 'কারণ')}:</strong> {s.rejectReason}</p>}
-      {s.proofFile && <div className="mt-4"><p className="hint mb-2">{t('Proof of payment', 'পেমেন্টের প্রমাণ')}</p><a href={imageUrl(s.proofFile)} target="_blank" rel="noreferrer"><img src={imageUrl(s.proofFile, true)} alt={t('Payment proof', 'পেমেন্টের প্রমাণ')} className="max-h-64 rounded-lg border border-line object-contain" /></a></div>}
+      {s.proofFile && <div className="mt-4"><p className="hint mb-2">{t('Proof of payment', 'পেমেন্টের প্রমাণ')}</p>{!s.pdf && <a href={imageUrl(s.proofFile)} target="_blank" rel="noreferrer"><img src={imageUrl(s.proofFile, true)} alt={t('Payment proof', 'পেমেন্টের প্রমাণ')} className="max-h-64 rounded-lg border border-line object-contain" /></a>}<a className="btn btn-sm mt-2" href={imageUrl(s.proofFile)} download={s.pdf ? 'payment-proof.pdf' : 'payment-proof'}><Icon name="download" size={16} />{s.pdf ? t('Download the PDF', 'PDF ডাউনলোড') : t('Download', 'ডাউনলোড')}</a></div>}
+      <div className="mt-4 flex flex-col items-start gap-1"><button type="button" className="btn btn-sm" onClick={copyLink}><Icon name="copy" size={16} />{t('Copy the link for the member', 'সদস্যের লিংক কপি')}</button><p className="hint">{t('There the member sees the status and the reason, and can correct a rejected payment.', 'সেখানে সদস্য অবস্থা ও কারণ দেখেন, এবং প্রত্যাখ্যাত পেমেন্ট সংশোধন করতে পারেন।')}</p></div>
     </Dialog>
   );
 }

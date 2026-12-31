@@ -13,6 +13,10 @@ function kind(b: Uint8Array) {
   if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((x, i) => b[i] === x)) return 'image/png';
   return null;
 }
+/** What may prove a payment: a picture or a PDF. */
+export const proofKind = (b: Uint8Array) => kind(b) ?? (Buffer.from(b.slice(0, 5)).toString('latin1') === '%PDF-' ? 'application/pdf' : null);
+/** The largest file that fits. */
+export const MOST_FILE = MOST;
 const b64 = (b: ArrayBuffer) => Buffer.from(b).toString('base64');
 
 export async function saveFile(c: Member): Promise<Photo> {
@@ -21,9 +25,9 @@ export async function saveFile(c: Member): Promise<Photo> {
   const form = await c.req.formData(), file = form.get('file') as unknown, thumb = form.get('thumb') as unknown, width = Math.round(Number(form.get('width'))), height = Math.round(Number(form.get('height')));
   if (!(file instanceof Blob) || !(width > 0 && height > 0 && width < 20_000 && height < 20_000)) return stop('This is not a picture', 'এটি কোনো চিত্র নয়');
   if (file.size > MOST) tooLarge();
-  const bytes = await file.arrayBuffer(), mime = kind(new Uint8Array(bytes)) ?? stop('Only JPG and PNG pictures can be saved', 'শুধু JPG ও PNG চিত্র রাখা যায়');
+  const bytes = await file.arrayBuffer(), mime = (form.get('as') === 'proof' ? proofKind : kind)(new Uint8Array(bytes)) ?? stop('Only JPG and PNG pictures can be saved', 'শুধু JPG ও PNG চিত্র রাখা যায়');
   const small = thumb instanceof Blob && thumb.size < 200_000 ? await thumb.arrayBuffer() : null, little = small && kind(new Uint8Array(small)) ? b64(small) : null, data = b64(bytes);
-  const id = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex').slice(0, 24), size = data.length + (little?.length ?? 0), db = c.env.DB;
+  const id = await fileId(bytes), size = data.length + (little?.length ?? 0), db = c.env.DB;
 
   const s = await db.prepare('select used, mb, (select 1 from files where space_id = ?1 and id = ?2) as had from spaces where id = ?1').bind(c.who.space, id).first<{ used: number; mb: number | null; had: number | null }>();
   if (!s!.had) {
@@ -35,9 +39,22 @@ export async function saveFile(c: Member): Promise<Photo> {
   return { id, w: width, h: height };
 }
 
+const fileId = async (bytes: ArrayBuffer) => Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex').slice(0, 24);
+/** The proof of a payment, sent by somebody without an account. Null when there is no room: strangers may fill only a part of it, so the organisation can always save its own pictures. */
+export async function saveProof(env: Env, space: string, bytes: ArrayBuffer, mime: string): Promise<string | null> {
+  const id = await fileId(bytes), data = b64(bytes), db = env.DB, s = await db.prepare('select used, mb, (select 1 from files where space_id = ?1 and id = ?2) as had from spaces where id = ?1').bind(space, id).first<{ used: number; mb: number | null; had: number | null }>();
+  if (!s) return null;
+  if (s.had) return id;
+  if (s.used + data.length > (s.mb ?? usualRoom(env)) * 800_000) return null;
+  // Its measures are never asked for, so they are not read from the file.
+  const made = await db.prepare('insert into files (space_id, id, mime, width, height, size, thumb, created_at, data) values (?, ?, ?, 1, 1, ?, null, ?, ?) on conflict do nothing returning id').bind(space, id, mime, data.length, now(), data).first();
+  if (made) await db.prepare('update spaces set used = used + ?, tidy = 1 where id = ?').bind(data.length, space).run();
+  return id;
+}
+
 export const picture = (data: string, mime: string, cache: string) => {
   const bytes = Buffer.from(data, 'base64');
-  return new Response(bytes, { headers: { 'content-type': bytes[0] === 0xff ? 'image/jpeg' : mime, 'cache-control': cache, 'content-security-policy': "default-src 'none'; sandbox" } });
+  return new Response(bytes, { headers: { 'content-type': bytes[0] === 0xff ? 'image/jpeg' : mime, 'cache-control': cache, 'content-security-policy': "default-src 'none'; sandbox", ...(mime === 'application/pdf' ? { 'content-disposition': 'attachment; filename="payment-proof.pdf"' } : {}) } });
 };
 
 /** Photos of members are personal: they are only shown to people of the same organisation who are signed in. */
@@ -61,6 +78,7 @@ export async function tidy(env: Env) {
   const inside = (table: string, column: string, key: string, own = 'space_id') => `select t.value from ${table} x, json_tree(x.${column}) t where x.${own} = ?1 and t.key = '${key}' and t.type = 'text'`;
   const places = [
     `select json_extract(photo, '$.id') from people where space_id = ?1 and json_extract(photo, '$.id') is not null`, `select json_extract(data, '$.receipt.id') from payments where space_id = ?1 and json_extract(data, '$.receipt.id') is not null`,
+    'select proof_file from payment_submissions where space_id = ?1 and proof_file is not null',
     inside('events', 'data', 'id'), inside('people', 'card', 'src'), inside('event_designs', 'data', 'src'), inside('designs', 'data', 'src'), inside('spaces', 'settings', 'id', 'id'),
     // The logo of the website lies with the pictures of the super admin.
     `select json_extract(value, '$.logo.id') from site where key = 'look' and json_extract(value, '$.logo.id') is not null`,

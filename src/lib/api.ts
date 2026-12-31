@@ -27,7 +27,7 @@ export type MoneyChange = Partial<Omit<MoneyItem, 'id' | 'updatedAt'>>;
 export type Lists = { plan: PlanItem; todo: Todo; budget: BudgetLine };
 
 type Row = Record<string, unknown>;
-export type BackupTable = 'events' | 'event_designs' | 'designs' | 'people' | 'payments';
+export type BackupTable = 'events' | 'event_designs' | 'designs' | 'people' | 'payments' | 'payment_submissions';
 export type BackupHead = { kind: string; version: number; madeAt: string; settings: Partial<Settings>; files: { id: string; mime: string; width: number; height: number }[] };
 export type Backup = BackupHead & { tables: Record<BackupTable, Row[]> };
 
@@ -88,6 +88,8 @@ export type Api = {
   // The registration form
   regForm(event: string): RegForm;
   setRegForm(event: string, change: { on?: boolean; ask?: string[]; design?: FormDesign }): RegForm;
+  /** The form and its link go. Whoever registered, and what they paid, stays. */
+  removeRegForm(event: string): Done;
   /** The page as visitors would see it, without saving anything. */
   previewForm(event: string, design: FormDesign, lang: 'en' | 'bn', state: 'open' | 'done'): string;
   // Short links that were made already: the whole address, and the short one for it

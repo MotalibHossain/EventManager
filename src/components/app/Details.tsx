@@ -10,7 +10,7 @@ import { useApp, useAutosave } from './app';
 import { detailList } from './EditorPanels';
 import { Face, useEvent, useOrigin } from './event';
 import { FieldsForm, OrgForm, Parts, PassTypesForm, SignersForm, type Part } from './SharedForms';
-import { AutoText, BiFact, BiLines, Choice, Columns, Fact, Icon, IconButton, TextFact } from './ui';
+import { AutoText, BiFact, BiLines, Choice, Columns, Fact, Icon, IconButton, TextFact, Tick } from './ui';
 
 /** Everything that is true for the whole event. The card beside it shows at once what a change does. */
 export function Details() {
@@ -59,6 +59,11 @@ export function Details() {
   return <main className="mx-auto max-w-[92rem] px-4 pt-5 pb-16 sm:px-6"><Parts name={t('Event details', 'অনুষ্ঠানের তথ্য')} parts={parts} aside={id => <LiveCard key={id} start={['signatures', 'texts', 'qr'].includes(id) ? 'back' : 'front'} />} /></main>;
 }
 
+const READY: PaymentMethod[] = [
+  { id: '', name: bi('Cash', 'নগদ'), details: bi(), instructions: bi(), cash: true }, { id: '', name: bi('bKash', 'বিকাশ'), details: bi(), instructions: bi() },
+  { id: '', name: bi('Rocket', 'রকেট'), details: bi(), instructions: bi() }, { id: '', name: bi('Bank Transfer', 'ব্যাংক ট্রান্সফার'), details: bi(), instructions: bi() },
+];
+
 function PaymentMethodsForm({ value: v, send }: { value: EventData; send: (p: Partial<EventData>) => Promise<unknown> }) {
   const { t, say } = useApp(), methods = v.paymentMethods ?? [];
   const [list, setList, sendNow] = useAutosave<PaymentMethod[]>(methods, paymentMethods => send({ paymentMethods }));
@@ -74,13 +79,15 @@ function PaymentMethodsForm({ value: v, send }: { value: EventData; send: (p: Pa
                 <IconButton icon="trash" tone="red" label={t(`Remove ${say(x.name)}`, `${say(x.name)} মুছুন`)} onClick={() => { setList(list.filter((_, n) => n !== i)); sendNow(); }} />
               </div>
               <div className="flex flex-col gap-3">
-                <div><BiLines label={t('Account details', 'অ্যাকাউন্টের তথ্য')} placeholder={t('Number or account', 'নম্বর বা অ্যাকাউন্ট')} value={x.details} onChange={details => put(i, { details })} onBlur={sendNow} /></div>
+                <div><BiLines label={t('Account details', 'অ্যাকাউন্টের তথ্য')} placeholder={t('Mobile number, or account name, number, bank and branch', 'মোবাইল নম্বর, অথবা অ্যাকাউন্টের নাম, নম্বর, ব্যাংক ও শাখা')} value={x.details} onChange={details => put(i, { details })} onBlur={sendNow} /></div>
                 <div><BiLines label={t('Instructions', 'নির্দেশনা')} placeholder={t('How to send the payment', 'কীভাবে পেমেন্ট পাঠাবেন')} value={x.instructions} onChange={instructions => put(i, { instructions })} onBlur={sendNow} /></div>
+                <Tick label={t('Handed over in person (no transaction ID)', 'হাতে হাতে দেওয়া হয় (লেনদেন আইডি লাগে না)')} checked={x.cash === true} onChange={cash => put(i, { cash })} />
               </div>
             </li>
           ))}
         </ul>
       )}
+      <div className="flex flex-wrap gap-1.5">{READY.filter(x => !list.some(y => y.name.en === x.name.en)).map(x => <button key={x.name.en} type="button" className="chip" onClick={() => setList([...list, { ...x, id: newKey() }])}><Icon name="plus" size={12} />{say(x.name)}</button>)}</div>
       <button className="btn btn-sm self-start" onClick={() => setList([...list, { id: newKey(), name: bi(), details: bi(), instructions: bi() }])}><Icon name="plus" />{t('Add a payment method', 'পেমেন্ট মাধ্যম যোগ করুন')}</button>
       {!list.length && <p className="hint">{t('No payment methods configured yet. Add bKash, Rocket, bank transfer or other methods.', 'এখনো কোনো পেমেন্ট মাধ্যম যোগ হয়নি। বিকাশ, রকেট, ব্যাংক ট্রান্সফার বা অন্য মাধ্যম যোগ করুন।')}</p>}
     </>

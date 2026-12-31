@@ -109,9 +109,9 @@ export type FormDesign = {
 export type RegForm = { code: string; on: boolean; ask: string[]; design: FormDesign | null };
 
 /** A payment method configured by the administrator. */
-export type PaymentMethod = { id: string; name: Bi; /** Mobile banking number, bank account, etc. */ details: Bi; /** Extra instructions for this method. */ instructions: Bi };
+export type PaymentMethod = { id: string; name: Bi; /** Mobile banking number, bank account, etc. */ details: Bi; /** Extra instructions for this method. */ instructions: Bi; /** Handed over in person, so there is no transaction ID. */ cash?: boolean };
 /** A payment submission from a member. */
-export type PaymentSubmission = { id: string; personId: string; method: string; transactionId: string; amount: number; date: string; note: string; proofFile: string | null; status: 'pending' | 'verified' | 'rejected'; rejectReason: string; createdAt: string; updatedAt: string };
+export type PaymentSubmission = { id: string; personId: string; method: string; transactionId: string; amount: number; date: string; note: string; proofFile: string | null; status: 'pending' | 'verified' | 'rejected'; rejectReason: string; createdAt: string; updatedAt: string; /** How many persons it was for, and the fee of each at that moment. 0 = not known. */ persons: number; fee: number; /** The proof is a PDF, not a picture. */ pdf: boolean };
 
 export type User = { id: string; name: string; email: string; role: 'admin' | 'editor' };
 

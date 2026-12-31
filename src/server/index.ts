@@ -1,6 +1,7 @@
 import { clean } from './accounts';
 import { api, failed, fromHere } from './api';
 import { splitClub } from '@/lib/link';
+import { pageIn } from '@/lib/short';
 import type { Env } from './env';
 import { saveFile, showFile, tidy } from './files';
 import { calendar, card, invitation, logo, memberPage } from './pages';
@@ -48,8 +49,8 @@ async function answer(c: Ctx): Promise<Response> {
   if (first === 'manifest.webmanifest') return manifest(c);
   if (first === 'site') return second === 'logo' ? siteLogo(c) : second === 'settings' ? settings(c) : new Response('Not found', { status: 404 });
   if (first === 's' && second && get) {
-    const row = await c.env.DB.prepare('select long from shorts where code = ?').bind(second).first<{ long: string }>();
-    if (row) return new Response(null, { status: 302, headers: { location: row.long, 'cache-control': 'no-store' } });
+    const row = await c.env.DB.prepare('select long from shorts where code = ?').bind(second).first<{ long: string }>(), page = pageIn(row?.long);
+    if (page) return new Response(null, { status: 302, headers: { location: page, 'cache-control': 'no-store' } });
     return new Response('Not found', { status: 404 });
   }
   if (first === 't') return siteDrawing(c);

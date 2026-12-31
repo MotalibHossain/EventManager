@@ -1,4 +1,4 @@
-import { isShort } from '@/lib/short';
+import { isShort, pageIn } from '@/lib/short';
 import { clock, minutes } from '@/lib/plans';
 import type { Bi, Design, Photo } from '@/cards/types';
 import type { Bundle, Home, Lists, MoneyChange, PersonChange } from '@/lib/api';
@@ -288,13 +288,14 @@ export const saveShorts = async (c: Member, eventId: string, made: Record<string
     where exists (select 1 from events where space_id = ?1 and id = ?2) on conflict (space_id, event_id, long) do nothing`).bind(c.who.space, eventId, now(), json(rows)).run();
 };
 
-/** Generate short codes server-side and store them. Returns long → /s/CODE mapping. */
+/** Generate short codes server-side and store them. Returns long → /s/CODE mapping. Addresses that are no page of this website are left out. */
 export const makeShorts = async (c: Member, eventId: string, wishes: { long: string }[]): Promise<Record<string, string>> => {
   const existing = await shorts(c, eventId);
   const result: Record<string, string> = {};
   const toCreate: [string, string][] = [];
   for (const w of wishes.slice(0, 200)) {
     if (existing[w.long]) { result[w.long] = existing[w.long]; continue; }
+    if (!pageIn(w.long)) continue;
     const code = newCode().slice(0, 8);
     result[w.long] = `/s/${code}`;
     toCreate.push([w.long, code]);

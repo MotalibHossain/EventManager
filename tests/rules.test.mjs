@@ -23,6 +23,11 @@ test('short links carry the organisation and never lose the code', () => {
   for (const url of ['/s/abc', '/s/a/b/c/d', '//evil.example/s/u7xdhF9u', 'https://evil.example/s/u7xdhF9u', 'https://is.gd/x"><b>', '', null]) assert.ok(!m.isShort(url), String(url));
 });
 
+test('a short link only leads to a page of this website', () => {
+  for (const [long, page] of [['https://a.example/iTechEys/i/abc?l=en', '/iTechEys/i/abc?l=en'], ['https://a.example/c/abc', '/c/abc'], ['http://a.example/Green-Valley/r/a_b?l=bn', '/Green-Valley/r/a_b?l=bn']]) assert.equal(m.pageIn(long), page, long);
+  for (const long of ['https://evil.example/', 'https://evil.example/login', 'https://a.example//evil.example/i/x', 'https://a.example/i/x/../../login', 'https://a.example/\\evil.example/i/x', 'https://a.example/i/', 'javascript:alert(1)', '//evil.example/i/abc', '/i/abc', 'https://', '', null, undefined, {}]) assert.equal(m.pageIn(long), null, String(long));
+});
+
 test('measures can be typed in millimetres and inches', () => {
   for (const [text, n] of [['54', 54], ['5', 5], ['2.', 2], ['.5', 0.5], ['2,125', 2.125], ['২.৫', 2.5], ['3.4 in', 3.4], ['-1.5', -1.5], ['', null], ['.', null], ['abc', null], ['1.2.3', null]]) assert.equal(m.numberIn(text), n, text);
   assert.equal(m.toMm(2.125, 'in'), 53.975); for (const inch of [2.125, 3.375, 4, 1.19, 11.81]) assert.equal(Number(m.inUnit(m.toMm(inch, 'in'), 'in')), inch, 'an inch size comes back as it was typed');

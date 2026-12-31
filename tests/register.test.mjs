@@ -116,7 +116,9 @@ test('a short link of this website is made once and leads to the whole address',
   const made = await v.call('makeShorts', id, [{ long }, { long: other }, { long: old }]); assert.match(made[long], /^\/s\/\w{8}$/); assert.match(made[other], /^\/s\/\w{8}$/); assert.notEqual(made[long], made[other]);
   assert.equal(made[old], 'https://is.gd/iTechEys_abc', 'a link of the service from before stays');
   assert.deepEqual(await v.call('makeShorts', id, [{ long }]), { [long]: made[long] }, 'the same address keeps its short link'); assert.equal((await v.call('shorts', id))[long], made[long]);
-  for (const to of [long, other]) { const r = await site.visitor().fetch(made[to]); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), to); }
+  for (const to of [long, other]) { const r = await site.visitor().fetch(made[to]); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), to.replace('https://site.example', '')); }
+  const bad = ['https://evil.example/login', 'javascript:alert(1)', 'https://site.example//evil.example/i/x']; assert.deepEqual(await v.call('makeShorts', id, bad.map(x => ({ long: x }))), {}, 'nothing outside this website'); for (const x of bad) assert.ok(!(x in await v.call('shorts', id)));
+  const g = site.visitor(), end = await g.fetch((await g.fetch(made[long])).headers.get('location')); assert.equal(end.status, 200, 'the short link opens the form');
   assert.equal((await site.visitor().fetch('/s/nothing1')).status, 404);
 });
 

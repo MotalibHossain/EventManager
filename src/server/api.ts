@@ -18,12 +18,13 @@ const { me, signIn, signUp, signOut, forgot, resetInfo, reset, verify } = accoun
 const ANYONE = { me, signIn, signUp, signOut, forgot, resetInfo, reset, verify };
 
 const { askVerify, saveName, newPassword, signOutOthers, removeMe, listTeam } = accounts;
-const { home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames, savePerson, knownPeople, importPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign, markArrived } = events;
+const { home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames, savePerson, knownPeople, importPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign, markArrived, paymentSubmissions, savePaymentSubmission, removePaymentSubmission } = events;
 /** Everybody of an organisation, for their own organisation. */
 const MEMBERS = {
   askVerify, saveName, newPassword, signOutOthers, removeMe, listTeam, roomOf,
   home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames, savePerson, knownPeople, importPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign, markArrived,
   regForm, setRegForm, previewForm, shorts: events.shorts, saveShorts: events.saveShorts,
+  paymentSubmissions, savePaymentSubmission, removePaymentSubmission,
 };
 
 const { addMate, removeMate, mateAccess } = accounts;

@@ -18,6 +18,8 @@ const TAKEN = new Set(['paid', 'pass', 'sl', 'takesPart', 'viaForm', 'website', 
 export const MOST_ITEMS = 40, MOST_OPTIONS = 40;
 
 export const item = (key: string, more: Partial<FormItem> = {}): FormItem => ({ key, kind: 'text', label: bi(), hint: bi(), must: ALWAYS.includes(key), options: [], ...more });
+/** Auto-generate a unique field key based on timestamp + random suffix. */
+export const autoKey = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 export const emptyDesign = (items: FormItem[] = [item('name'), item('mobile')]): FormDesign => ({ title: bi(), intro: bi(), button: bi(), thanks: bi(), after: bi(), color: '', items, until: '', most: 0, again: true, pay: true, check: false });
 /** A form from before it could be designed: name, mobile and the ticked details. */
 export const fromAsk = (ask: string[], fields: Field[]) => emptyDesign([item('name'), item('mobile'), ...fields.filter(f => ask.includes(f.key) && !ALWAYS.includes(f.key) && !TAKEN.has(f.key)).map(f => item(f.key))]);
@@ -31,14 +33,15 @@ export function cleanDesign(raw: unknown): FormDesign {
     if (!x || typeof x.key !== 'string' || !/^[a-z0-9][\w-]{0,79}$/i.test(x.key) || TAKEN.has(x.key) || seen.has(x.key) || items.length >= MOST_ITEMS) continue;
     seen.add(x.key);
     const kind = !isCore(x.key) && KINDS.includes(x.kind) ? x.kind : 'text';
-    items.push({ key: x.key, kind, label: both(x.label, 200), hint: both(x.hint, 600), must: ALWAYS.includes(x.key) || (x.must === true && kind !== 'note'), options: hasOptions(kind) && Array.isArray(x.options) ? x.options.slice(0, MOST_OPTIONS).map(o => both(o, 80)).filter(o => o.en.trim() || o.bn.trim()) : [] });
+    const cols = typeof x.cols === 'number' && x.cols >= 1 && x.cols <= 4 ? x.cols : undefined;
+    items.push({ key: x.key, kind, label: both(x.label, 200), hint: both(x.hint, 600), must: ALWAYS.includes(x.key) || (x.must === true && kind !== 'note'), options: hasOptions(kind) && Array.isArray(x.options) ? x.options.slice(0, MOST_OPTIONS).map(o => both(o, 80)).filter(o => o.en.trim() || o.bn.trim()) : [], ...(cols ? { cols } : {}) });
   }
   items.unshift(...ALWAYS.filter(k => !seen.has(k)).map(k => item(k)));
-  const most = Math.floor(Number(d.most));
+  const most = Math.floor(Number(d.most)), columns = typeof d.columns === 'number' && d.columns >= 1 && d.columns <= 4 ? d.columns : undefined;
   return {
     title: both(d.title, 160), intro: both(d.intro, 1500), button: both(d.button, 60), thanks: both(d.thanks, 200), after: both(d.after, 1500), items,
     color: COLOURS.includes(d.color ?? '') ? (d.color ?? '') : '', until: typeof d.until === 'string' && /^\d{4}-\d\d-\d\d$/.test(d.until) ? d.until : '', most: most > 0 ? Math.min(most, 5000) : 0,
-    again: d.again !== false, pay: d.pay !== false, check: d.check === true,
+    again: d.again !== false, pay: d.pay !== false, check: d.check === true, ...(columns ? { columns } : {}),
   };
 }
 /** What an option is called in the list of people, whichever language the form was read in. */

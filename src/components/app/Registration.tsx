@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { regForm, setRegForm } from '@/client/api';
-import { ALWAYS, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText } from '@/lib/form';
+import { ALWAYS, autoKey, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText } from '@/lib/form';
 import { TEMPLATES } from '@/lib/form-templates';
 import { pathOf } from '@/lib/link';
 import { wish } from '@/lib/short';
@@ -602,7 +602,7 @@ function ShareContent({ f, d, open, busy }: { f: RegFormType; d: FormDesign | nu
 
 function AddFieldModal({ full, left, inForm, onAdd, onClose }: { full: boolean; left: Detail[]; inForm: Set<string>; onAdd: (x: FormItem) => void; onClose: () => void }) {
   const { t, say } = useApp();
-  const uid = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const uid = autoKey;
   const F = ({ icon, label, desc, disabled, onClick }: { icon: React.ReactNode; label: string; desc: string; disabled?: boolean; onClick: () => void }) => (
     <button type="button" disabled={full || disabled} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-left transition-colors hover:border-blue hover:bg-blue-wash disabled:opacity-40" onClick={onClick}>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-white text-soft">{icon}</span>

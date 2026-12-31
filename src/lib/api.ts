@@ -1,6 +1,6 @@
 import type { Bi, CardEdit, Crop, Design, Photo } from '@/cards/types';
 import type { Site } from './site';
-import type { BudgetLine, EventData, EventRow, Known, MoneyItem, Person, PersonData, PlanItem, FormDesign, RegForm, Settings, Todo } from './types';
+import type { BudgetLine, EventData, EventRow, Known, MoneyItem, PaymentSubmission, Person, PersonData, PlanItem, FormDesign, RegForm, Settings, Todo } from './types';
 
 // Everything the pages can ask the website to do, in one list. The server keeps to it (src/server/api.ts) and the pages
 // call it (src/client/api.ts), so a mistake between the two is found while building.
@@ -20,7 +20,7 @@ export type Mate = { id: string; name: string; email: string; role: 'owner' | 'e
 export type Listed = EventRow & { people: number; /** Of these, how many do not take part. They get no card. */ out: number; made: number; printed: number; face: number };
 /** Settings and designs hold only what the organisation has changed; the pages know the first values themselves. */
 export type Home = { events: Listed[]; faces: Design[]; designs: Design[]; settings: Partial<Settings> };
-export type Bundle = { event: EventRow; people: Person[]; money: MoneyItem[]; own: Design[]; designs: Design[]; settings: Partial<Settings> };
+export type Bundle = { event: EventRow; people: Person[]; money: MoneyItem[]; own: Design[]; designs: Design[]; settings: Partial<Settings>; paymentSubmissions: PaymentSubmission[] };
 
 export type PersonChange = { sl?: number; data?: PersonData; photo?: Photo | null; crop?: Crop | null; card?: CardEdit | null };
 export type MoneyChange = Partial<Omit<MoneyItem, 'id' | 'updatedAt'>>;
@@ -96,6 +96,10 @@ export type Api = {
   // Money
   saveMoney(event: string, id: string | null, change: MoneyChange): MoneyItem;
   removeMoney(event: string, id: string, back?: boolean): Done;
+  // Payment submissions
+  paymentSubmissions(event: string): PaymentSubmission[];
+  savePaymentSubmission(event: string, id: string | null, change: { personId?: string; method?: string; transactionId?: string; amount?: number; date?: string; note?: string; proofFile?: string | null; status?: PaymentSubmission['status']; rejectReason?: string }): PaymentSubmission;
+  removePaymentSubmission(event: string, id: string): Done;
   // Card designs
   chooseDesign(event: string, design: Design): Done;
   saveEventDesign(event: string, design: Design): Done;

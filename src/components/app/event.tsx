@@ -8,7 +8,7 @@ import type { CardData, Design, Side } from '@/cards/types';
 import { cardData } from '@/lib/card-data';
 import { joins } from '@/lib/joining';
 import { NoShort, shorten, wish, type Trouble, type Wish } from '@/lib/short';
-import type { EventBundle, EventData, MoneyItem, Person } from '@/lib/types';
+import type { EventBundle, EventData, MoneyItem, PaymentSubmission, Person } from '@/lib/types';
 import { useApp } from './app';
 
 type Event = EventBundle & {
@@ -26,6 +26,8 @@ type Event = EventBundle & {
   dropPeople: (ids: string[]) => void;
   putMoney: (m: MoneyItem) => void;
   dropMoney: (id: string) => void;
+  putPaymentSub: (s: PaymentSubmission) => void;
+  dropPaymentSub: (id: string) => void;
   /** Change or remove rows of the programme, the to-do list or the costing plan. */
   editList: <K extends 'plan' | 'todo' | 'budget'>(key: K, set: EventData[K], gone?: string[]) => Promise<void>;
   putDesign: (d: Design) => void;
@@ -84,6 +86,8 @@ export function EventProvider({ initial, children }: { initial: EventBundle; chi
   const dropPeople = useCallback((ids: string[]) => setBundle(b => ({ ...b, people: b.people.filter(p => !ids.includes(p.id)) })), []);
   const putMoney = useCallback((m: MoneyItem) => setBundle(b => ({ ...b, money: [...b.money.filter(x => x.id !== m.id), m] })), []);
   const dropMoney = useCallback((id: string) => setBundle(b => ({ ...b, money: b.money.filter(x => x.id !== id) })), []);
+  const putPaymentSub = useCallback((s: PaymentSubmission) => setBundle(b => ({ ...b, paymentSubmissions: [s, ...(b.paymentSubmissions ?? []).filter(x => x.id !== s.id)] })), []);
+  const dropPaymentSub = useCallback((id: string) => setBundle(b => ({ ...b, paymentSubmissions: (b.paymentSubmissions ?? []).filter(x => x.id !== id) })), []);
   const putDesign = useCallback((d: Design) => setBundle(b => ({ ...b, designs: b.designs.some(x => x.id === d.id) ? b.designs.map(x => (x.id === d.id ? d : x)) : [...b.designs, d] })), []);
 
   const change = useCallback(async (patch: Partial<EventData>) => {
@@ -128,12 +132,12 @@ export function EventProvider({ initial, children }: { initial: EventBundle; chi
   const value = useMemo<Event>(() => {
     const data = event.data, design = designs.find(d => d.id === event.designId) ?? designs[0];
     return {
-      ...bundle, joining: bundle.people.filter(joins), design, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign, short,
+      ...bundle, joining: bundle.people.filter(joins), design, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, putPaymentSub, dropPaymentSub, editList, putDesign, pickDesign, short,
       designFor: p => { const d = (p.card?.design && designs.find(x => x.id === p.card!.design)) || design; return applyEdit(d, p.card?.parts?.[d.id]); },
       dataFor: p => cardData(p, data, settings, site, short.of(wish(site, data, 'c', p.code).long)),
       sizeFor: d => { const { w, h, r } = data.size, [short, long] = [Math.min(w, h), Math.max(w, h)]; return d.w > d.h ? { w: long, h: short, r, top: data.top } : { w: short, h: long, r, top: data.top }; },
     };
-  }, [bundle, event, designs, settings, site, short, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, editList, putDesign, pickDesign]);
+  }, [bundle, event, designs, settings, site, short, change, changePerson, putPeople, dropPeople, putMoney, dropMoney, putPaymentSub, dropPaymentSub, editList, putDesign, pickDesign]);
   return <Context value={value}>{children}</Context>;
 }
 

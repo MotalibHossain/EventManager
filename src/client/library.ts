@@ -33,5 +33,6 @@ export function bundleOf(b: Bundle): EventBundle {
   return {
     event: { ...b.event, data: whole(b.event.data) }, people: b.people, money: b.money, settings: settingsOf(b.settings),
     designs: [...library.map(d => mine.get(d.id) ?? d), ...b.own.filter(d => !library.some(l => l.id === d.id))],
+    paymentSubmissions: b.paymentSubmissions ?? [],
   };
 }

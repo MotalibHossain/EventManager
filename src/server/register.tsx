@@ -17,9 +17,9 @@ type State = 'open' | 'done' | 'over' | 'full' | 'often';
 /** The page as the committee designed it. */
 function drawn(f: Open, s: Scene, at: string, origin: string, state: State, typed: Record<string, string> = {}, wrong: string[] = [], logo?: string) {
   const { e, design: d } = f, { lang } = s, fieldOf = (key: string) => say(e.fields?.find(x => x.key === key)?.label, lang), words = (key: string) => (key === 'department' ? f.departments : key === 'district' ? f.districts : null);
-  return <RegisterPage {...s} {...shownOf(e, s, at)} state={state} typed={typed} wrong={wrong} most={MOST} origin={origin} number={n => digits(n)[lang]} color={d.color} logo={logo}
+  return <RegisterPage {...s} {...shownOf(e, s, at)} state={state} typed={typed} wrong={wrong} most={MOST} origin={origin} number={n => digits(n)[lang]} color={d.color} logo={logo} columns={d.columns}
     fee={d.pay && e.fee ? money(e.fee)[lang] : ''} payment={d.pay ? say(e.payment, lang) : ''} heading={say(d.title, lang)} intro={say(d.intro, lang)} press={say(d.button, lang)} thanks={say(d.thanks, lang)} after={say(d.after, lang)} again={d.again}
-    boxes={d.items.map(x => ({ key: x.key, kind: x.kind, must: x.must, label: say(x.label, lang) || fieldOf(x.key), hint: say(x.hint, lang), options: x.key === 'blood' ? BLOOD.map(b => ({ value: b, label: b })) : x.options.map(o => ({ value: optionValue(o), label: optionText(o, lang) })), words: words(x.key)?.map(w => say(w, lang)) }))} />;
+    boxes={d.items.map(x => ({ key: x.key, kind: x.kind, must: x.must, label: say(x.label, lang) || fieldOf(x.key), hint: say(x.hint, lang), options: x.key === 'blood' ? BLOOD.map(b => ({ value: b, label: b })) : x.options.map(o => ({ value: optionValue(o), label: optionText(o, lang) })), words: words(x.key)?.map(w => say(w, lang)), cols: x.cols }))} />;
 }
 
 /** What the committee sees while designing. */

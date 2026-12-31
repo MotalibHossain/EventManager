@@ -65,6 +65,8 @@ export type EventData = Shared & {
   look: string;
   /** The text of the invitations, with marks such as {{name}}. Missing or empty = the ready-made one (lib/invite.ts). */
   invite?: Bi;
+  /** Configured payment methods for manual payments (bKash, Rocket, Bank, etc.). */
+  paymentMethods?: PaymentMethod[];
 };
 
 /** One moment of the programme. `day` counts from 0, the date of the event. */
@@ -97,13 +99,19 @@ export type Person = {
 
 export type FormKind = 'text' | 'long' | 'number' | 'date' | 'choice' | 'many' | 'tick' | /** Only words, nothing to fill in. */ 'note';
 /** One box of the registration form. `key` is the detail it fills in. An empty label = the name of that detail. */
-export type FormItem = { key: string; kind: FormKind; label: Bi; hint: Bi; must: boolean; options: Bi[] };
+export type FormItem = { key: string; kind: FormKind; label: Bi; hint: Bi; must: boolean; options: Bi[]; /** How many grid columns this field spans (1–4). Missing = automatic. */ cols?: number };
 export type FormDesign = {
   title: Bi; intro: Bi; button: Bi; /** Shown after sending: one line, and what follows. */ thanks: Bi; after: Bi; color: string; items: FormItem[];
   /** The last day, or empty. */ until: string; /** As many registrations as there are places, 0 = no limit. */ most: number; /** Offer to register another person. */ again: boolean; /** Show the fee and how to pay. */ pay: boolean; /** The committee looks at each registration before the person takes part. */ check: boolean;
+  /** How many columns the form grid has (1–4). Missing or 0 = 2 columns (default). */ columns?: number;
 };
 /** The registration form of an event. `ask`: the details it asks for besides name and mobile, while there is no design. */
 export type RegForm = { code: string; on: boolean; ask: string[]; design: FormDesign | null };
+
+/** A payment method configured by the administrator. */
+export type PaymentMethod = { id: string; name: Bi; /** Mobile banking number, bank account, etc. */ details: Bi; /** Extra instructions for this method. */ instructions: Bi };
+/** A payment submission from a member. */
+export type PaymentSubmission = { id: string; personId: string; method: string; transactionId: string; amount: number; date: string; note: string; proofFile: string | null; status: 'pending' | 'verified' | 'rejected'; rejectReason: string; createdAt: string; updatedAt: string };
 
 export type User = { id: string; name: string; email: string; role: 'admin' | 'editor' };
 
@@ -111,4 +119,4 @@ export type User = { id: string; name: string; email: string; role: 'admin' | 'e
 export type Known = { event: Bi; data: PersonData; photo: Photo | null; crop: Crop | null };
 
 /** Everything the pages of one event work with. */
-export type EventBundle = { event: EventRow; people: Person[]; money: MoneyItem[]; designs: Design[]; settings: Settings };
+export type EventBundle = { event: EventRow; people: Person[]; money: MoneyItem[]; designs: Design[]; settings: Settings; paymentSubmissions: PaymentSubmission[] };

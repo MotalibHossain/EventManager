@@ -2,7 +2,7 @@ import { isShort } from '@/lib/short';
 import { clock, minutes } from '@/lib/plans';
 import type { Bi, Design, Photo } from '@/cards/types';
 import type { Bundle, Home, Lists, MoneyChange, PersonChange } from '@/lib/api';
-import type { EventData, EventRow, Known, MoneyItem, Person, PersonData, Settings } from '@/lib/types';
+import type { EventData, EventRow, Known, MoneyItem, PaymentSubmission, Person, PersonData, Settings } from '@/lib/types';
 import { all, list, merge, parts, people, PERSON, raw } from './data';
 import { json, newCode, newId, now, stop } from './env';
 import type { Member } from './session';
@@ -39,17 +39,19 @@ export const home = async (c: Member): Promise<Home> => {
 const MONEY = `json_set(data, '$.id', id, '$.updatedAt', updated_at) as j`;
 export const bundle = async (c: Member, id: string): Promise<Bundle> => {
   const db = c.env.DB, here = [c.who.space, id];
-  const [event, persons, money, own, designs, space] = await db.batch<Record<string, string>>([
+  const [event, persons, money, own, designs, space, payments] = await db.batch<Record<string, string>>([
     db.prepare('select * from events where space_id = ? and id = ? and deleted_at is null').bind(...here),
     db.prepare(`select ${PERSON} from people where space_id = ? and event_id = ? and deleted_at is null order by sl, created_at`).bind(...here),
     db.prepare(`select ${MONEY} from payments where space_id = ? and event_id = ? and deleted_at is null order by json_extract(data, '$.date') desc, created_at desc`).bind(...here),
     db.prepare('select data from event_designs where space_id = ? and event_id = ?').bind(...here),
     ownDesigns(c), db.prepare('select settings from spaces where id = ?').bind(c.who.space),
+    db.prepare('select * from payment_submissions where space_id = ? and event_id = ? order by created_at desc').bind(...here),
   ]);
   const e = event.results[0] as unknown as Row | undefined;
   if (!e) gone();
   const texts = (r: { results: Record<string, string>[] }) => `[${r.results.map(x => x.data).join(',')}]`;
-  return raw(`{"event":{"id":${json(e!.id)},"designId":${json(e!.design_id)},"createdAt":${json(e!.created_at)},"updatedAt":${json(e!.updated_at)},"data":${e!.data}},"people":${list(persons.results as { j: string }[])},"money":${list(money.results as { j: string }[])},"own":${texts(own)},"designs":${texts(designs)},"settings":${space.results[0]?.settings ?? '{}'}}`);
+  const subs = (payments.results as unknown as PaymentRow[]).map(r => toPayment(r));
+  return raw(`{"event":{"id":${json(e!.id)},"designId":${json(e!.design_id)},"createdAt":${json(e!.created_at)},"updatedAt":${json(e!.updated_at)},"data":${e!.data}},"people":${list(persons.results as { j: string }[])},"money":${list(money.results as { j: string }[])},"own":${texts(own)},"designs":${texts(designs)},"settings":${space.results[0]?.settings ?? '{}'},"paymentSubmissions":${json(subs)}}`);
 };
 
 export const mySettings = async (c: Member): Promise<Partial<Settings>> => raw(await settingsText(c));
@@ -290,4 +292,45 @@ export const saveShorts = async (c: Member, eventId: string, made: Record<string
 export const markArrived = async (c: Member, code: string, on: boolean) => {
   const r = await c.env.DB.prepare(`update people set arrived_at = ${on ? 'coalesce(arrived_at, ?3)' : 'nullif(?3, ?3)'} where code = ?1 and space_id = ?2 and deleted_at is null and coalesce(json_extract(data, '$.takesPart'), '') <> 'no' returning arrived_at`).bind(code, c.who.space, now()).first<{ arrived_at: string | null }>();
   return (r ?? gone()).arrived_at;
+};
+
+// ---- Payment submissions ----
+
+type PaymentRow = { id: string; person_id: string; data: string; proof_file: string | null; status: string; reject_reason: string | null; created_at: string; updated_at: string };
+const toPayment = (r: PaymentRow): PaymentSubmission => {
+  const d = JSON.parse(r.data);
+  return { id: r.id, personId: r.person_id, method: d.method ?? '', transactionId: d.transaction_id ?? '', amount: d.amount ?? 0, date: d.date ?? '', note: d.note ?? '', proofFile: r.proof_file, status: r.status as PaymentSubmission['status'], rejectReason: r.reject_reason ?? '', createdAt: r.created_at, updatedAt: r.updated_at };
+};
+
+export const paymentSubmissions = async (c: Member, eventId: string): Promise<PaymentSubmission[]> => {
+  const rows = await all<PaymentRow>(c.env.DB.prepare('select * from payment_submissions where space_id = ? and event_id = ? order by created_at desc').bind(c.who.space, eventId));
+  return rows.map(toPayment);
+};
+
+export const savePaymentSubmission = async (c: Member, eventId: string, id: string | null, change: { personId?: string; method?: string; transactionId?: string; amount?: number; date?: string; note?: string; proofFile?: string | null; status?: PaymentSubmission['status']; rejectReason?: string }): Promise<PaymentSubmission> => {
+  const t = now();
+  if (id) {
+    const data: Record<string, unknown> = {};
+    if (change.method !== undefined) data.method = change.method;
+    if (change.transactionId !== undefined) data.transaction_id = change.transactionId;
+    if (change.amount !== undefined) data.amount = change.amount;
+    if (change.date !== undefined) data.date = change.date;
+    if (change.note !== undefined) data.note = change.note;
+    const sets: string[] = ['updated_at = ?'];
+    const args: unknown[] = [t];
+    if (Object.keys(data).length) { sets.push(`data = json_patch(data, ?)`); args.push(json(data)); }
+    if (change.proofFile !== undefined) { sets.push('proof_file = ?'); args.push(change.proofFile); }
+    if (change.status) { sets.push('status = ?'); args.push(change.status); }
+    if (change.rejectReason !== undefined) { sets.push('reject_reason = ?'); args.push(change.rejectReason); }
+    const r = await c.env.DB.prepare(`update payment_submissions set ${sets.join(', ')} where space_id = ? and event_id = ? and id = ? returning *`).bind(...args, c.who.space, eventId, id).first<PaymentRow>();
+    return toPayment(r ?? gone());
+  }
+  const pid = change.personId ?? '';
+  const data = json({ method: change.method ?? '', transaction_id: change.transactionId ?? '', amount: change.amount ?? 0, date: change.date ?? '', note: change.note ?? '' });
+  const r = await c.env.DB.prepare('insert into payment_submissions (id, space_id, event_id, person_id, data, proof_file, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning *').bind(newId(), c.who.space, eventId, pid, data, change.proofFile ?? null, 'pending', t, t).first<PaymentRow>();
+  return toPayment(r!);
+};
+
+export const removePaymentSubmission = async (c: Member, eventId: string, id: string) => {
+  await c.env.DB.prepare('delete from payment_submissions where space_id = ? and event_id = ? and id = ?').bind(c.who.space, eventId, id).run();
 };

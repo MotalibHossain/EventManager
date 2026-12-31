@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { patchPeople, removeMoney, saveMoney, type MoneyChange } from '@/client/api';
+import { patchPeople, removeMoney, saveMoney, savePaymentSubmission, removePaymentSubmission, type MoneyChange } from '@/client/api';
 import { imageUrl } from '@/cards/CardSvg';
 import { PLANS } from '@/cards/posters';
 import type { Bi, Lang } from '@/cards/types';
@@ -10,7 +10,7 @@ import { download, fileName, reason, uploadPhoto } from '@/lib/photos';
 import { lineFor, lookFor, newKey } from '@/lib/plans';
 import { posterData } from '@/lib/poster-data';
 import { asText, bi, dateParts, digits, isMobile, money as taka, say as sayIn, typedOver } from '@/lib/text';
-import type { BudgetLine, MoneyItem, Person } from '@/lib/types';
+import type { BudgetLine, MoneyItem, PaymentSubmission, Person } from '@/lib/types';
 import { useApp, useAutosave } from './app';
 import { useEvent, useOrigin } from './event';
 import { ShareWindow } from './Share';
@@ -22,10 +22,11 @@ type Kind = 'in' | 'out';
 
 /** What came in, what went out, what it may cost and who still has to pay. */
 export function Money() {
-  const { t, say, lang } = useApp(), { event, people: everyone, joining: people, money: items, settings, change } = useEvent(), e = event.data, origin = useOrigin();
+  const { t, say, lang } = useApp(), { event, people: everyone, joining: people, money: items, settings, change, paymentSubmissions } = useEvent(), e = event.data, origin = useOrigin();
   const a = useMemo(() => accounts(e, people, items), [e, people, items]), owing = a.fees.filter(x => x.due > 0).length;
   const aside = useMemo(() => everyone.filter(p => !joins(p) && amountOf(p.data.paid) > 0), [everyone]), asideSum = aside.reduce((n, p) => n + amountOf(p.data.paid), 0);
-  const [view, setView] = useState<'list' | 'plan' | 'fees'>('list'), [share, setShare] = useState(false);
+  const pending = (paymentSubmissions ?? []).filter(s => s.status === 'pending').length;
+  const [view, setView] = useState<'list' | 'plan' | 'fees' | 'submissions'>('list'), [share, setShare] = useState(false);
   const make = useCallback((l: Lang) => posterData(e, settings, settings.publicUrl || origin, l, { heading: HEADING, rows: accountRows(accounts(e, people, items)) }), [e, settings, origin, people, items]);
   const text = (l: Lang) => asText([`*${sayIn(e.title, l)}*`, sayIn(HEADING, l), sayIn(dateParts(e.date)?.full, l)], accountRows(a), [], l);
   const excel = () => {
@@ -43,13 +44,13 @@ export function Money() {
       <Sums a={a} onFees={() => setView('fees')} />
       {aside.length > 0 && <p className="flex gap-2.5 rounded-lg bg-amber-wash px-3.5 py-2.5 font-medium text-amber"><Icon name="warn" size={18} className="mt-0.5" />{t(`${taka(asideSum).en} was paid by ${aside.length} people who do not take part. It is not counted here. If you keep it, enter it as income.`, `অংশ নিচ্ছেন না এমন ${digits(aside.length).bn} জন ${taka(asideSum).bn} দিয়েছেন। এটি এখানে ধরা হয়নি। টাকাটি রাখলে আয় হিসেবে লিখুন।`)}</p>}
       <div className="flex flex-wrap items-center gap-2.5">
-        <Choice fill hideLabel label={t('What to show', 'কী দেখাবে')} value={view} onChange={setView} options={[{ value: 'list', label: t('Income and costs', 'আয় ও খরচ') }, { value: 'plan', label: t('Costing plan', 'বাজেট') }, { value: 'fees', label: t('Fees', 'ফি') + (owing ? ` (${digits(owing)[lang]})` : '') }]} />
+        <Choice fill hideLabel label={t('What to show', 'কী দেখাবে')} value={view} onChange={setView} options={[{ value: 'list', label: t('Income and costs', 'আয় ও খরচ') }, { value: 'plan', label: t('Costing plan', 'বাজেট') }, { value: 'fees', label: t('Fees', 'ফি') + (owing ? ` (${digits(owing)[lang]})` : '') }, { value: 'submissions', label: t('Payments', 'পেমেন্ট') + (pending ? ` (${digits(pending)[lang]})` : '') }]} />
         <div className="ml-auto flex gap-2.5 max-sm:w-full max-sm:[&>.btn]:flex-1">
           <button className="btn" onClick={excel}><Icon name="download" size={19} />{t('Excel', 'এক্সেল')}</button>
           <button className="btn" onClick={() => setShare(true)}><Icon name="share" size={19} />{t('Share the accounts', 'হিসাব পাঠান')}</button>
         </div>
       </div>
-      {view === 'list' ? <Entries a={a} onFees={() => setView('fees')} /> : view === 'plan' ? <Costing a={a} /> : <Fees a={a} />}
+      {view === 'list' ? <Entries a={a} onFees={() => setView('fees')} /> : view === 'plan' ? <Costing a={a} /> : view === 'fees' ? <Fees a={a} /> : <Submissions />}
       {share && <ShareWindow title={t('Share the accounts', 'হিসাব পাঠান')} name={`${say(e.title)} - ${t('accounts', 'হিসাব')}`} looks={PLANS} look={e.look || lookFor(e.title)} onLook={id => change({ look: id })} make={make} text={text} onClose={() => setShare(false)}>
         <p className="hint rounded-xl bg-blue-wash p-3.5">{t('Only group totals are shown, without names. Unpaid costs are not included.', 'শুধু প্রতিটি খাতের মোট দেখা যায়, নাম থাকে না। অপরিশোধিত খরচ বাদ থাকে।')}</p>
       </ShareWindow>}
@@ -330,4 +331,93 @@ function Fees({ a }: { a: Accounts }) {
 function PaidBox({ value, name, onSave }: { value: number; name: string; onSave: (n: number) => void }) {
   const { t } = useApp(), [v, set] = useState(value ? String(value) : ''), send = () => { if (amountOf(v) !== value) onSave(amountOf(v)); };
   return <span className="relative w-28"><span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-soft" aria-hidden>৳</span><input className="input input-sm !pl-6 text-right tabular-nums" inputMode="numeric" placeholder="0" aria-label={t(`Paid by ${name}`, `${name} দিয়েছেন`)} value={v} onChange={e => set(e.target.value.replace(/[^\d০-৯.,]/g, ''))} onBlur={send} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></span>;
+}
+
+// ---- Payment submissions ----
+
+const STATUS_STYLE: Record<PaymentSubmission['status'], string> = { pending: 'bg-amber-wash text-amber', verified: 'bg-green-wash text-green', rejected: 'bg-red-wash text-red' };
+
+function Submissions() {
+  const { t, say, lang, save, note, ask } = useApp(), { event, joining: people, paymentSubmissions: subs, putPaymentSub, dropPaymentSub } = useEvent();
+  const [filter, setFilter] = useState<'all' | PaymentSubmission['status']>('all'), [find, setFind] = useState(''), [open, setOpen] = useState<PaymentSubmission | null>(null);
+  const statusLabel = (s: PaymentSubmission['status']) => s === 'pending' ? t('Pending', 'অপেক্ষমাণ') : s === 'verified' ? t('Verified', 'যাচাইকৃত') : t('Rejected', 'প্রত্যাখ্যাত');
+  const nameOf = (personId: string) => { const p = people.find(x => x.id === personId); return p ? (lang === 'bn' ? p.data.name_bn || p.data.name : p.data.name || p.data.name_bn) || t('No name', 'নাম নেই') : t('Unknown', 'অজানা'); };
+  const q = find.trim().toLowerCase();
+  const list = (subs ?? []).filter(s => (filter === 'all' || s.status === filter) && (!q || nameOf(s.personId).toLowerCase().includes(q) || s.transactionId.toLowerCase().includes(q) || s.method.toLowerCase().includes(q)));
+  const counts = { pending: (subs ?? []).filter(s => s.status === 'pending').length, verified: (subs ?? []).filter(s => s.status === 'verified').length, rejected: (subs ?? []).filter(s => s.status === 'rejected').length };
+
+  const verify = async (s: PaymentSubmission) => {
+    const done = await save(savePaymentSubmission(event.id, s.id, { status: 'verified' }));
+    if (done) { putPaymentSub(done); note(t('Payment verified', 'পেমেন্ট যাচাই হয়েছে')); setOpen(null); }
+  };
+  const reject = async (s: PaymentSubmission, reason = '') => {
+    if (!reason && !(await ask(t('Reject this payment?', 'এই পেমেন্ট প্রত্যাখ্যান করবেন?'), t('Yes, reject', 'হ্যাঁ, প্রত্যাখ্যান'), { red: true, text: t('You can add a reason in the details view.', 'বিস্তারিত থেকে কারণ যোগ করতে পারবেন।') }))) return;
+    const done = await save(savePaymentSubmission(event.id, s.id, { status: 'rejected', rejectReason: reason }));
+    if (done) { putPaymentSub(done); note(t('Payment rejected', 'পেমেন্ট প্রত্যাখ্যাত')); setOpen(null); }
+  };
+  const remove = async (s: PaymentSubmission) => {
+    if (!(await ask(t('Remove this payment submission?', 'এই পেমেন্ট মুছবেন?'), t('Yes, remove', 'হ্যাঁ, মুছুন'), { red: true }))) return;
+    if (await save(removePaymentSubmission(event.id, s.id)) !== undefined) { dropPaymentSub(s.id); note(t('Payment removed', 'পেমেন্ট মুছে ফেলা হয়েছে')); setOpen(null); }
+  };
+  const revert = async (s: PaymentSubmission) => {
+    const done = await save(savePaymentSubmission(event.id, s.id, { status: 'pending', rejectReason: '' }));
+    if (done) { putPaymentSub(done); note(t('Reverted to pending', 'অপেক্ষমাণে ফিরিয়ে আনা হয়েছে')); setOpen(null); }
+  };
+
+  if (!subs?.length) return <Empty title={t('No payment submissions yet', 'এখনো কোনো পেমেন্ট জমা হয়নি')}><p>{t('Payment submissions from registrations will appear here.', 'নিবন্ধন থেকে পেমেন্ট জমা এখানে দেখা যাবে।')}</p></Empty>;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Choice small hideLabel label={t('Filter', 'ফিল্টার')} value={filter} onChange={setFilter} options={[{ value: 'all', label: t(`All (${subs.length})`, `সব (${subs.length})`) }, { value: 'pending', label: t(`Pending (${counts.pending})`, `অপেক্ষমাণ (${counts.pending})`) }, { value: 'verified', label: t(`Verified (${counts.verified})`, `যাচাইকৃত (${counts.verified})`) }, { value: 'rejected', label: t(`Rejected (${counts.rejected})`, `প্রত্যাখ্যাত (${counts.rejected})`) }]} />
+        <label className="relative min-w-52 flex-1 sm:max-w-xs"><span className="sr-only">{t('Search', 'খুঁজুন')}</span><Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-soft" /><input type="search" className="input !min-h-[2.6rem] !pl-9" placeholder={t('Search name, TxID or method', 'নাম, TxID বা মাধ্যম')} value={find} onChange={x => setFind(x.target.value)} /></label>
+      </div>
+      <ul className="panel divide-y divide-line">
+        {list.map(s => {
+          const d = dateParts(s.date);
+          return (
+            <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-pale sm:px-5">
+              <div className="min-w-0 flex-[1_1_12rem] leading-snug">
+                <span className="font-semibold">{nameOf(s.personId)}</span>
+                <span className="hint block">{[s.method, s.transactionId && `TxID: ${s.transactionId}`].filter(Boolean).join(' · ')}</span>
+              </div>
+              <span className="hint tabular-nums max-sm:hidden">{d ? say(d.short) : s.date}</span>
+              <strong className="tabular-nums text-green">{say(taka(s.amount))}</strong>
+              <span className={`tag ${STATUS_STYLE[s.status]}`}>{statusLabel(s.status)}</span>
+              <span className="flex shrink-0 gap-1">
+                {s.status === 'pending' && <><button className="btn btn-sm btn-soft !min-h-8 !px-2.5" onClick={() => verify(s)}><Icon name="check" size={16} />{t('Verify', 'যাচাই')}</button><button className="btn btn-sm btn-bare btn-red !min-h-8 !px-2.5" onClick={() => reject(s)}><Icon name="close" size={16} />{t('Reject', 'প্রত্যাখ্যান')}</button></>}
+                {s.status !== 'pending' && <button className="btn btn-sm !min-h-8 !px-2.5" onClick={() => revert(s)}><Icon name="back" size={16} />{t('Revert', 'ফেরান')}</button>}
+                <IconButton icon="edit" label={t('Details', 'বিস্তারিত')} onClick={() => setOpen(s)} />
+              </span>
+            </li>
+          );
+        })}
+        {!list.length && <li className="px-5 py-8 text-center text-soft">{t('No matching submissions', 'কোনো মিল পাওয়া যায়নি')}</li>}
+      </ul>
+      {open && <SubmissionDetail sub={open} onClose={() => setOpen(null)} onVerify={() => verify(open)} onReject={reason => reject(open, reason)} onRevert={() => revert(open)} onRemove={() => remove(open)} />}
+    </>
+  );
+}
+
+function SubmissionDetail({ sub: s, onClose, onVerify, onReject, onRevert, onRemove }: { sub: PaymentSubmission; onClose: () => void; onVerify: () => void; onReject: (reason: string) => void; onRevert: () => void; onRemove: () => void }) {
+  const { t, say, lang } = useApp(), { joining: people } = useEvent();
+  const p = people.find(x => x.id === s.personId), name = p ? (lang === 'bn' ? p.data.name_bn || p.data.name : p.data.name || p.data.name_bn) || t('No name', 'নাম নেই') : t('Unknown', 'অজানা');
+  const d = dateParts(s.date), statusLabel = s.status === 'pending' ? t('Pending', 'অপেক্ষমাণ') : s.status === 'verified' ? t('Verified', 'যাচাইকৃত') : t('Rejected', 'প্রত্যাখ্যাত');
+  const [reason, setReason] = useState(s.rejectReason);
+  return (
+    <Dialog title={t('Payment details', 'পেমেন্টের বিস্তারিত')} onClose={onClose}
+      foot={<><button type="button" className="btn btn-bare btn-red mr-auto" onClick={onRemove}><Icon name="trash" size={19} />{t('Remove', 'মুছুন')}</button>{s.status === 'pending' ? <><button type="button" className="btn btn-red" onClick={() => onReject(reason)}>{t('Reject', 'প্রত্যাখ্যান')}</button><button type="button" className="btn btn-main" onClick={onVerify}><Icon name="check" size={18} />{t('Verify', 'যাচাই')}</button></> : <button type="button" className="btn" onClick={onRevert}><Icon name="back" size={18} />{t('Revert to pending', 'অপেক্ষমাণে ফেরান')}</button>}</>}>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 [&>dt]:font-medium [&>dt]:text-soft">
+        <dt>{t('Name', 'নাম')}</dt><dd className="font-semibold">{name}</dd>
+        <dt>{t('Method', 'মাধ্যম')}</dt><dd>{s.method || '—'}</dd>
+        <dt>{t('Transaction ID', 'লেনদেন আইডি')}</dt><dd className="font-mono text-[0.95rem]">{s.transactionId || '—'}</dd>
+        <dt>{t('Amount', 'পরিমাণ')}</dt><dd className="font-semibold tabular-nums">{say(taka(s.amount))}</dd>
+        <dt>{t('Date', 'তারিখ')}</dt><dd>{d ? say(d.short) : s.date || '—'}</dd>
+        <dt>{t('Status', 'অবস্থা')}</dt><dd><span className={`tag ${STATUS_STYLE[s.status]}`}>{statusLabel}</span></dd>
+        {s.note && <><dt>{t('Note', 'মন্তব্য')}</dt><dd>{s.note}</dd></>}
+      </dl>
+      {s.status === 'pending' && <div className="mt-2"><TextField label={t('Reject reason (optional)', 'প্রত্যাখ্যানের কারণ (ঐচ্ছিক)')} value={reason} onChange={setReason} hint={t('Fill in before rejecting', 'প্রত্যাখ্যান করার আগে লিখুন')} /></div>}
+      {s.status === 'rejected' && s.rejectReason && <p className="mt-2 rounded-lg bg-red-wash px-3.5 py-2.5 text-red"><strong>{t('Reason', 'কারণ')}:</strong> {s.rejectReason}</p>}
+      {s.proofFile && <div className="mt-4"><p className="hint mb-2">{t('Proof of payment', 'পেমেন্টের প্রমাণ')}</p><a href={imageUrl(s.proofFile)} target="_blank" rel="noreferrer"><img src={imageUrl(s.proofFile, true)} alt={t('Payment proof', 'পেমেন্টের প্রমাণ')} className="max-h-64 rounded-lg border border-line object-contain" /></a></div>}
+    </Dialog>
+  );
 }

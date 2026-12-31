@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { previewForm, regForm, setRegForm } from '@/client/api';
-import { ALWAYS, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText } from '@/lib/form';
+import { ALWAYS, autoKey, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, optionText } from '@/lib/form';
 import { TEMPLATES } from '@/lib/form-templates';
 import { pathOf } from '@/lib/link';
 import { wish } from '@/lib/short';
@@ -41,6 +41,13 @@ export function RegWindow({ onClose }: { onClose: () => void }) {
   };
   const start = (x: FormDesign) => { setD(structuredClone(x)); setChanged(true); setTab('boxes'); };
   const other = async () => { if (!changed && !f?.code || (await ask(t('Start again from another form?', 'অন্য ফর্ম থেকে আবার শুরু করবেন?'), t('Yes, choose', 'হ্যাঁ, বেছে নিই'), { text: t('The boxes and texts here are replaced when you save. Registrations stay in the list.', 'সংরক্ষণ করলে এখানকার ঘর ও লেখা বদলে যাবে। নিবন্ধনগুলো তালিকায় থাকবে।') }))) setD(null); };
+  const deleteForm = async () => {
+    if (!(await ask(t('Delete this registration form?', 'এই নিবন্ধন ফর্মটি মুছে ফেলবেন?'), t('Yes, delete', 'হ্যাঁ, মুছুন'), { text: t('The form will be removed and its link will stop working. Existing registrations in the people list are kept.', 'ফর্মটি মুছে যাবে এবং এর লিংক কাজ করবে না। তালিকায় থাকা নিবন্ধনগুলো থাকবে।') }))) return;
+    setBusy(true);
+    const r = await save(setRegForm(event.id, { on: false, design: fromAsk([], e.fields) }));
+    setBusy(false);
+    if (r) { note(t('Form deleted', 'ফর্ম মুছে ফেলা হয়েছে')); onClose(); }
+  };
   const title = t('Registration form', 'নিবন্ধন ফর্ম');
   if (!f) return <Dialog title={title} onClose={onClose}><p className="hint" role="status">{t('Loading…', 'লোড হচ্ছে…')}</p></Dialog>;
   if (!d) return (
@@ -50,10 +57,15 @@ export function RegWindow({ onClose }: { onClose: () => void }) {
   );
   const tabs: { value: Tab; label: string }[] = [{ value: 'boxes', label: t('Boxes', 'ঘর') }, { value: 'look', label: t('Design', 'ডিজাইন') }, { value: 'settings', label: t('Settings', 'সেটিংস') }, { value: 'share', label: t('Share', 'শেয়ার') }];
   return (
-    <Dialog title={title} size="xl" flush ask={changed} onClose={onClose} foot={<>
-      <button className="btn btn-bare mr-auto" onClick={other}><Icon name="grid" />{t('Other forms', 'অন্য ফর্ম')}</button>
-      <button className={`btn ${changed ? 'btn-main' : ''}`} disabled={busy || !changed} onClick={async () => { if (await store()) note(t('Form saved', 'ফর্ম সংরক্ষিত হয়েছে')); }}><Icon name="check" />{busy ? t('Saving…', 'সংরক্ষণ…') : changed ? t('Save form', 'ফর্ম সংরক্ষণ') : t('Saved', 'সংরক্ষিত')}</button>
-    </>}>
+    <Dialog title={title} size="xl" flush ask={changed} onClose={onClose} foot={
+      <div className="flex w-full items-center gap-2">
+        <div className="mr-auto flex items-center gap-2">
+          <button className="btn btn-bare" onClick={other}><Icon name="grid" />{t('Other forms', 'অন্য ফর্ম')}</button>
+          {f.code && <button className="btn btn-bare btn-red" disabled={busy} onClick={deleteForm}><Icon name="trash" /><span className="max-sm:hidden">{t('Delete', 'মুছুন')}</span></button>}
+        </div>
+        <button className={`btn ${changed ? 'btn-main' : ''}`} disabled={busy || !changed} onClick={async () => { if (await store()) note(t('Form saved', 'ফর্ম সংরক্ষিত হয়েছে')); }}><Icon name="check" />{busy ? t('Saving…', 'সংরক্ষণ…') : changed ? t('Save form', 'ফর্ম সংরক্ষণ') : t('Saved', 'সংরক্ষিত')}</button>
+      </div>
+    }>
       <div className="grid min-h-0 flex-1 lg:h-[74vh] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4 overflow-y-auto px-5 py-4 sm:px-6">
           <div role="group" aria-label={title} className="choice !flex-nowrap self-start max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-[0.88rem]">
@@ -94,6 +106,8 @@ const useKinds = (): Record<FormKind, string> => {
   return { text: t('Short text', 'ছোট লেখা'), long: t('Long text', 'বড় লেখা'), number: t('Number', 'সংখ্যা'), date: t('Date', 'তারিখ'), choice: t('Choose one', 'একটি বেছে নেওয়া'), many: t('Choose several', 'একাধিক বেছে নেওয়া'), tick: t('Tick to agree', 'টিক দিয়ে সম্মতি'), note: t('Only a text, no box', 'শুধু লেখা, ঘর নয়') };
 };
 
+const COL_OPTIONS = [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }];
+
 function Boxes({ d, edit }: Part) {
   const { t, say } = useApp(), e = useEvent().event.data, kinds = useKinds(), [open, setOpen] = useState<string | null>(null), full = d.items.length >= MOST_ITEMS;
   const nameOf = (x: FormItem) => say(x.label) || say(e.fields.find(f => f.key === x.key)?.label) || (x.kind === 'note' ? say(x.hint) : '') || t('No name yet', 'নাম দেওয়া হয়নি');
@@ -126,6 +140,11 @@ function Boxes({ d, edit }: Part) {
                   {hasOptions(x.kind) && <Options value={x.options} onChange={options => put(x.key, { options })} />}
                   <BiField label={x.kind === 'note' ? t('Text', 'লেখা') : t('Help under the name (optional)', 'নামের নিচে সহায়ক লেখা (ঐচ্ছিক)')} lines={x.kind === 'note' ? 3 : undefined} value={x.hint} onChange={hint => put(x.key, { hint })} />
                   {x.kind !== 'note' && !fixed && x.key !== 'persons' && <Tick label={t('Must be filled in', 'অবশ্যই পূরণ করতে হবে')} checked={x.must} onChange={must => put(x.key, { must })} />}
+                  {/* Per-field column span setting when grid has >1 column */}
+                  {!core && d.columns && d.columns > 1 && x.kind !== 'note' && (
+                    <Select label={t('Width in columns', 'কলামে প্রস্থ')} value={String(x.cols || 1)} options={Array.from({ length: d.columns }, (_, i) => ({ value: String(i + 1), label: i + 1 === d.columns ? t(`${i + 1} (full width)`, `${i + 1} (পুরো প্রস্থ)`) : String(i + 1) }))} onChange={v => put(x.key, { cols: Number(v) || undefined })} />
+                  )}
+                  {!core && <p className="hint text-[0.85rem]">{t('Field ID:', 'ফিল্ড আইডি:')} <code className="rounded bg-blue-wash px-1.5 py-0.5 text-[0.82rem]">{x.key}</code></p>}
                 </div>
               )}
             </li>
@@ -134,7 +153,7 @@ function Boxes({ d, edit }: Part) {
       </ul>
       <div className="flex flex-col gap-2.5 rounded-xl bg-blue-wash p-3.5">
         <span className="label">{t('Add a box', 'ঘর যোগ করুন')}</span>
-        <div className="flex flex-wrap gap-1.5">{KINDS.map(k => <button key={k} type="button" className="chip" disabled={full} onClick={() => add(item(`f${Date.now().toString(36)}`, { kind: k }))}><Icon name="plus" size={14} />{kinds[k]}</button>)}</div>
+        <div className="flex flex-wrap gap-1.5">{KINDS.map(k => <button key={k} type="button" className="chip" disabled={full} onClick={() => add(item(autoKey(), { kind: k }))}><Icon name="plus" size={14} />{kinds[k]}</button>)}</div>
         {left.length > 0 && <Menu up label={t('A detail from the list of people', 'নামের তালিকার কোনো তথ্য')} className="btn btn-sm" place="self-start [&>.panel]:right-auto [&>.panel]:left-0 [&>.panel]:max-h-64 [&>.panel]:overflow-y-auto">{left.map(x => <MenuItem key={x.key} disabled={full} onClick={() => add(item(x.key))}>{say(x.label)}</MenuItem>)}</Menu>}
         <p className="hint">{t('Answers to your own boxes are kept with each person. To see one as a column, tick it under Event details → Details of people.', 'আপনার যোগ করা ঘরের উত্তর প্রত্যেকের তথ্যে থাকে। কলাম হিসেবে দেখতে অনুষ্ঠানের তথ্য → ব্যক্তিগত তথ্য থেকে টিক দিন।')}</p>
       </div>
@@ -174,7 +193,8 @@ function Rules({ d, edit }: Part) {
         <TextField label={t('Last day to register', 'নিবন্ধনের শেষ দিন')} type="date" min={today()} value={d.until} onChange={until => edit({ until })} hint={t('Empty: until the day of the event.', 'ফাঁকা রাখলে: অনুষ্ঠানের দিন পর্যন্ত।')} />
         <TextField label={t('Most registrations', 'সর্বোচ্চ নিবন্ধন')} inputMode="numeric" value={d.most ? String(d.most) : ''} placeholder={t('No limit', 'সীমা নেই')} onChange={x => edit({ most: Math.min(5000, Number(toLatinDigits(x).replace(/\D/g, '')) || 0) })} hint={t('The form closes by itself when it is reached.', 'সংখ্যা পূর্ণ হলে ফর্ম নিজে থেকে বন্ধ হয়।')} />
       </div>
-      <Tick label={t('I check each registration first', 'প্রতিটি নিবন্ধন আগে আমি দেখব')} hint={t('New people come as “Not participating”. Change their status in the list to accept them. Until then they get no card and no invitation.', 'নতুন নাম “অংশ নিচ্ছেন না” হিসেবে আসবে। গ্রহণ করতে তালিকায় অবস্থা বদলান। তার আগে কার্ড বা আমন্ত্রণ হবে না।')} checked={d.check} onChange={check => edit({ check })} />
+      <Select label={t('Columns on the form', 'ফর্মে কলাম')} value={String(d.columns || 2)} options={COL_OPTIONS.map(o => ({ ...o, label: o.value === '1' ? t('1 column', '১ কলাম') : t(`${o.label} columns`, `${o.label} কলাম`) }))} onChange={v => edit({ columns: Number(v) || 2 })} />
+      <Tick label={t('I check each registration first', 'প্রতিটি নিবন্ধন আগে আমি দেখব')} hint={t('New people come as "Not participating". Change their status in the list to accept them. Until then they get no card and no invitation.', 'নতুন নাম "অংশ নিচ্ছেন না" হিসেবে আসবে। গ্রহণ করতে তালিকায় অবস্থা বদলান। তার আগে কার্ড বা আমন্ত্রণ হবে না।')} checked={d.check} onChange={check => edit({ check })} />
       <Tick label={t('Show the fee and how to pay', 'ফি ও টাকা দেওয়ার নিয়ম দেখান')} hint={t('Both come from Event details.', 'দুটিই অনুষ্ঠানের তথ্য থেকে আসে।')} checked={d.pay} onChange={pay => edit({ pay })} />
       <Tick label={t('Offer to register another person afterwards', 'শেষে আরেকজনের নিবন্ধনের সুযোগ দিন')} checked={d.again} onChange={again => edit({ again })} />
     </>

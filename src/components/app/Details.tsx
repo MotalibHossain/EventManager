@@ -3,13 +3,14 @@ import { useMemo, useState } from 'react';
 import { removeEvent } from '@/client/api';
 import type { Side } from '@/cards/types';
 import { cardData, samplePerson } from '@/lib/card-data';
-import { dateParts } from '@/lib/text';
-import type { EventData } from '@/lib/types';
+import { newKey } from '@/lib/plans';
+import { bi, dateParts } from '@/lib/text';
+import type { EventData, PaymentMethod } from '@/lib/types';
 import { useApp, useAutosave } from './app';
 import { detailList } from './EditorPanels';
 import { Face, useEvent, useOrigin } from './event';
 import { FieldsForm, OrgForm, Parts, PassTypesForm, SignersForm, type Part } from './SharedForms';
-import { AutoText, BiFact, Choice, Columns, Fact, Icon, TextFact } from './ui';
+import { AutoText, BiFact, BiLines, Choice, Columns, Fact, Icon, IconButton, TextFact } from './ui';
 
 /** Everything that is true for the whole event. The card beside it shows at once what a change does. */
 export function Details() {
@@ -52,9 +53,38 @@ export function Details() {
         </>
       ),
     },
+    { id: 'payment', icon: 'wallet', title: t('Payment methods', 'পেমেন্ট মাধ্যম'), hint: t('How members can pay. Shown on the registration form and in payment submissions.', 'সদস্যরা কীভাবে পেমেন্ট করবেন। নিবন্ধন ফর্মে ও পেমেন্ট জমায় দেখা যাবে।'), show: () => <PaymentMethodsForm value={e} send={send} /> },
     { id: 'remove', icon: 'trash', title: t('Remove event', 'অনুষ্ঠান মুছুন'), hint: t('It can be brought back from the Events page.', 'অনুষ্ঠানের পাতা থেকে ফিরিয়ে আনা যাবে।'), show: () => <button className="btn btn-red mt-1 self-start" onClick={remove}><Icon name="trash" />{t('Remove this event', 'এই অনুষ্ঠান মুছুন')}</button> },
   ];
   return <main className="mx-auto max-w-[92rem] px-4 pt-5 pb-16 sm:px-6"><Parts name={t('Event details', 'অনুষ্ঠানের তথ্য')} parts={parts} aside={id => <LiveCard key={id} start={['signatures', 'texts', 'qr'].includes(id) ? 'back' : 'front'} />} /></main>;
+}
+
+function PaymentMethodsForm({ value: v, send }: { value: EventData; send: (p: Partial<EventData>) => Promise<unknown> }) {
+  const { t, say } = useApp(), methods = v.paymentMethods ?? [];
+  const [list, setList, sendNow] = useAutosave<PaymentMethod[]>(methods, paymentMethods => send({ paymentMethods }));
+  const put = (i: number, x: Partial<PaymentMethod>) => setList(list.map((y, n) => (n === i ? { ...y, ...x } : y)));
+  return (
+    <>
+      {list.length > 0 && (
+        <ul className="flex flex-col gap-4">
+          {list.map((x, i) => (
+            <li key={x.id} className="rounded-xl border border-line p-4">
+              <div className="mb-3 flex items-center gap-2.5">
+                <div className="min-w-0 flex-1"><BiLines className="font-semibold" label={t('Method name', 'মাধ্যমের নাম')} placeholder={t('e.g. bKash, Bank Transfer', 'যেমন বিকাশ, ব্যাংক ট্রান্সফার')} value={x.name} onChange={name => put(i, { name })} onBlur={sendNow} /></div>
+                <IconButton icon="trash" tone="red" label={t(`Remove ${say(x.name)}`, `${say(x.name)} মুছুন`)} onClick={() => { setList(list.filter((_, n) => n !== i)); sendNow(); }} />
+              </div>
+              <div className="flex flex-col gap-3">
+                <div><BiLines label={t('Account details', 'অ্যাকাউন্টের তথ্য')} placeholder={t('Number or account', 'নম্বর বা অ্যাকাউন্ট')} value={x.details} onChange={details => put(i, { details })} onBlur={sendNow} /></div>
+                <div><BiLines label={t('Instructions', 'নির্দেশনা')} placeholder={t('How to send the payment', 'কীভাবে পেমেন্ট পাঠাবেন')} value={x.instructions} onChange={instructions => put(i, { instructions })} onBlur={sendNow} /></div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="btn btn-sm self-start" onClick={() => setList([...list, { id: newKey(), name: bi(), details: bi(), instructions: bi() }])}><Icon name="plus" />{t('Add a payment method', 'পেমেন্ট মাধ্যম যোগ করুন')}</button>
+      {!list.length && <p className="hint">{t('No payment methods configured yet. Add bKash, Rocket, bank transfer or other methods.', 'এখনো কোনো পেমেন্ট মাধ্যম যোগ হয়নি। বিকাশ, রকেট, ব্যাংক ট্রান্সফার বা অন্য মাধ্যম যোগ করুন।')}</p>}
+    </>
+  );
 }
 
 function WhenFact({ date, time, send }: { date: string; time: string; send: (p: Partial<EventData>) => Promise<unknown> }) {

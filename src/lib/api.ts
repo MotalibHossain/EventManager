@@ -93,6 +93,8 @@ export type Api = {
   // Short links that were made already: the whole address, and the short one for it
   shorts(event: string): Record<string, string>;
   saveShorts(event: string, made: Record<string, string>): Done;
+  /** Generate short codes on the server and store them. Returns long → /s/CODE mapping. */
+  makeShorts(event: string, wishes: { long: string }[]): Record<string, string>;
   // Money
   saveMoney(event: string, id: string | null, change: MoneyChange): MoneyItem;
   removeMoney(event: string, id: string, back?: boolean): Done;

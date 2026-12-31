@@ -1,13 +1,13 @@
 import { useRouter } from '@/client/router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { chooseDesign, saveEvent, saveList, savePerson, saveShorts, shorts, type PersonChange } from '@/client/api';
+import { chooseDesign, makeShorts as apiMakeShorts, saveEvent, saveList, savePerson, shorts, type PersonChange } from '@/client/api';
 import { CardSvg } from '@/cards/CardSvg';
 import { loadCardFonts } from '@/cards/fonts';
 import { applyEdit, layoutSide } from '@/cards/layout';
 import type { CardData, Design, Side } from '@/cards/types';
 import { cardData } from '@/lib/card-data';
 import { joins } from '@/lib/joining';
-import { NoShort, shorten, wish, type Trouble, type Wish } from '@/lib/short';
+import { wish, type Trouble, type Wish } from '@/lib/short';
 import type { EventBundle, EventData, MoneyItem, PaymentSubmission, Person } from '@/lib/types';
 import { useApp } from './app';
 
@@ -116,18 +116,20 @@ export function EventProvider({ initial, children }: { initial: EventBundle; chi
 
   const site = settings.publicUrl || origin, shortOn = settings.shortLinks !== false && /^https?:/.test(site) && !/\/\/(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(site), [known, setKnown] = useState<Record<string, string> | null>(null), had = useRef<Record<string, string>>({}), asked = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => { if (!shortOn) return; let on = true; asked.current = shorts(event.id).then(r => { if (r.ok) had.current = { ...r.data, ...had.current }; }, () => {}).then(() => { if (on) setKnown(had.current); }); return () => { on = false; }; }, [event.id, shortOn]);
-  const makeShort = useCallback<Event['short']['make']>(async (list, step, signal) => {
-    // First what was made before, so that nothing is made a second time.
+  const makeShort = useCallback<Event['short']['make']>(async (list, step) => {
     await asked.current;
-    const left = list.filter(x => !had.current[x.long]), made: Record<string, string> = Object.fromEntries(list.filter(x => had.current[x.long]).map(x => [x.long, had.current[x.long]]));
-    let fresh: Record<string, string> = {}, why: Trouble | undefined, done = 0;
-    const keepNow = async () => { const part = fresh; fresh = {}; if (!Object.keys(part).length) return; had.current = { ...had.current, ...part }; setKnown(had.current); await keep(() => saveShorts(event.id, part)); };
-    // The service allows five questions at a time; three leave room for a second window.
-    await Promise.all([0, 1, 2].map(async () => { for (let x; !why && !signal?.aborted && (x = left.shift());) { try { made[x.long] = fresh[x.long] = await shorten(x); step?.(++done); } catch (e) { why = e instanceof NoShort ? e.why : 'away'; } if (Object.keys(fresh).length >= 20) await keepNow(); } }));
-    await keepNow();
-    return { made, why };
-  }, [event.id, keep]);
-  const short = useMemo<Event['short']>(() => ({ on: shortOn, ready: Boolean(known), of: long => (shortOn && known?.[long]) || long, make: makeShort }), [shortOn, known, makeShort]);
+    const left = list.filter(x => !had.current[x.long]);
+    const made: Record<string, string> = Object.fromEntries(list.filter(x => had.current[x.long]).map(x => [x.long, had.current[x.long]]));
+    if (!left.length) return { made };
+    const r = await apiMakeShorts(event.id, left.map(x => ({ long: x.long })));
+    if (!r.ok) return { made, why: 'away' as Trouble };
+    for (const [long, path] of Object.entries(r.data)) made[long] = path;
+    had.current = { ...had.current, ...r.data }; setKnown(had.current);
+    step?.(left.length);
+    return { made };
+  }, [event.id]);
+  const fullOf = useCallback((long: string) => { const url = shortOn && known?.[long]; if (!url) return long; return url.startsWith('/') ? `${site}${url}` : url; }, [shortOn, known, site]);
+  const short = useMemo<Event['short']>(() => ({ on: shortOn, ready: Boolean(known), of: fullOf, make: makeShort }), [shortOn, known, fullOf, makeShort]);
 
   const value = useMemo<Event>(() => {
     const data = event.data, design = designs.find(d => d.id === event.designId) ?? designs[0];

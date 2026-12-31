@@ -23,7 +23,7 @@ const { home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList
 const MEMBERS = {
   askVerify, saveName, newPassword, signOutOthers, removeMe, listTeam, roomOf,
   home, bundle, mySettings, saveSettings, createEvent, saveEvent, saveList, sharePage, removeEvent, removedEvents, listEventNames, savePerson, knownPeople, importPeople, removePeople, removedPeople, patchPeople, setPhotos, stampPeople, renumberPeople, copyPeople, saveMoney, removeMoney, chooseDesign, saveEventDesign, saveLibraryDesign, removeLibraryDesign, markArrived,
-  regForm, setRegForm, previewForm, shorts: events.shorts, saveShorts: events.saveShorts,
+  regForm, setRegForm, previewForm, shorts: events.shorts, saveShorts: events.saveShorts, makeShorts: events.makeShorts,
   paymentSubmissions, savePaymentSubmission, removePaymentSubmission,
 };
 

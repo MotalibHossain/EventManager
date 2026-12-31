@@ -47,6 +47,11 @@ async function answer(c: Ctx): Promise<Response> {
   if (!get) return new Response('Not allowed', { status: 405 });
   if (first === 'manifest.webmanifest') return manifest(c);
   if (first === 'site') return second === 'logo' ? siteLogo(c) : second === 'settings' ? settings(c) : new Response('Not found', { status: 404 });
+  if (first === 's' && second && get) {
+    const row = await c.env.DB.prepare('select long from shorts where code = ?').bind(second).first<{ long: string }>();
+    if (row) return new Response(null, { status: 302, headers: { location: row.long, 'cache-control': 'no-store' } });
+    return new Response('Not found', { status: 404 });
+  }
   if (first === 't') return siteDrawing(c);
   if (/^\/(bn|events|designs)\/.*\.txt$/.test(pathname)) return appPart(c);
   if (/\.\w{2,5}$/.test(pathname)) return new Response('Not found', { status: 404 });

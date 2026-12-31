@@ -6,7 +6,7 @@ import { imageUrl } from '@/cards/CardSvg';
 import type { Lang } from '@/cards/types';
 import { INVITE, international, inviteLink, inviteText, MARKS, nameOf, whatsApp } from '@/lib/invite';
 import { saysText } from '@/lib/joining';
-import { SERVICE, wish } from '@/lib/short';
+import { wish } from '@/lib/short';
 import { bi, dateParts, digits, say as sayIn, timeText, toLatinDigits } from '@/lib/text';
 import type { Person } from '@/lib/types';
 import { useApp, useAutosave } from './app';
@@ -76,7 +76,7 @@ export function Invite() {
           ) : (
             <>
               <p className="hint">{next ? t(`Next is ${nameOf(next, lang)}, who gets this:`, `এবার ${nameOf(next, lang)}, তিনি পাবেন:`) : t(`This is what ${nameOf(example, lang)} gets:`, `${nameOf(example, lang)} যা পাবেন:`)}</p>
-              <p className="rounded-lg border border-line bg-pale px-3.5 py-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line" lang={at}>{words(example, coming(example) ? `${SERVICE}/${wishFor(example).name}` : undefined)}</p>
+              <p className="rounded-lg border border-line bg-pale px-3.5 py-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line" lang={at}>{words(example, coming(example) ? `${site}/s/…` : undefined)}</p>
               {coming(example) && <p className="hint -mt-1.5">{t('The short link is made when you send.', 'পাঠানোর সময় ছোট লিংকটি তৈরি হয়।')}</p>}
               {next && <button className="btn btn-main" onClick={() => send(next)}><Icon name="whatsapp" /><span className="truncate">{t(`Send to ${nameOf(next, lang)}`, `${nameOf(next, lang)}-কে পাঠান`)}</span></button>}
               <div className="flex flex-wrap gap-1.5">

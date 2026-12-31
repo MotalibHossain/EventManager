@@ -287,6 +287,25 @@ export const saveShorts = async (c: Member, eventId: string, made: Record<string
     where exists (select 1 from events where space_id = ?1 and id = ?2) on conflict (space_id, event_id, long) do nothing`).bind(c.who.space, eventId, now(), json(rows)).run();
 };
 
+/** Generate short codes server-side and store them. Returns long → /s/CODE mapping. */
+export const makeShorts = async (c: Member, eventId: string, wishes: { long: string }[]): Promise<Record<string, string>> => {
+  const existing = await shorts(c, eventId);
+  const result: Record<string, string> = {};
+  const toCreate: [string, string][] = [];
+  for (const w of wishes.slice(0, 200)) {
+    if (existing[w.long]) { result[w.long] = existing[w.long]; continue; }
+    const code = newCode().slice(0, 8);
+    result[w.long] = `/s/${code}`;
+    toCreate.push([w.long, code]);
+  }
+  if (toCreate.length) {
+    const t = now();
+    await c.env.DB.prepare(`insert into shorts (space_id, event_id, long, url, code, created_at) select ?1, ?2, json_extract(value, '$[0]'), '/s/' || json_extract(value, '$[1]'), json_extract(value, '$[1]'), ?3 from json_each(?4)
+      where exists (select 1 from events where space_id = ?1 and id = ?2) on conflict (space_id, event_id, long) do nothing`).bind(c.who.space, eventId, t, json(toCreate)).run();
+  }
+  return result;
+};
+
 // ---- At the gate ----
 
 export const markArrived = async (c: Member, code: string, on: boolean) => {

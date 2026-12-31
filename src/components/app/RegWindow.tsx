@@ -4,7 +4,7 @@ import { ALWAYS, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, 
 import { TEMPLATES } from '@/lib/form-templates';
 import { pathOf } from '@/lib/link';
 import { wish } from '@/lib/short';
-import { bi, dateParts, langOfText, say as sayIn, toLatinDigits, today } from '@/lib/text';
+import { bi, dateParts, langOfText, say as sayIn, timeText, toLatinDigits, today } from '@/lib/text';
 import type { Field as Detail, FormDesign, FormItem, FormKind, RegForm } from '@/lib/types';
 import { useApp } from './app';
 import { useEvent, useOrigin } from './event';
@@ -183,7 +183,19 @@ function Rules({ d, edit }: Part) {
 
 function ShareIt({ f, open, busy }: { f: RegForm; open: (on: boolean) => unknown; busy: boolean }) {
   const { t, say, lang, note } = useApp(), { event, settings, short } = useEvent(), e = event.data, origin = useOrigin(), site = settings.publicUrl || origin, here = f.on && f.code ? wish(site, e, 'r', f.code, lang) : null, state = useShared(here ? [here] : []), link = here ? short.of(here.long) : '';
-  const words = () => { const d = dateParts(e.date); return [`*${say(e.title)}*`, [sayIn(d?.full, lang), say(e.venue)].filter(Boolean).join(', '), '', t('Register here:', 'এখানে নিবন্ধন করুন:'), link, '', say(e.org)].join('\n').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); };
+  const words = () => {
+    const dp = dateParts(e.date), tt = e.time ? timeText(e.time) : null;
+    const lines: string[] = [];
+    const org = say(e.org);
+    if (org) lines.push(`*${org}*`, '');
+    lines.push(`*${say(e.title)}*`);
+    const dateTime = [sayIn(dp?.full, lang), tt ? sayIn(tt, lang) : ''].filter(Boolean).join(lang === 'bn' ? ', ' : ' at ');
+    if (dateTime) lines.push(`${t('Date:', 'তারিখ:')} ${dateTime}`);
+    const venue = say(e.venue);
+    if (venue) lines.push(`${t('Venue:', 'স্থান:')} ${venue}`);
+    lines.push('', `${t('Register now:', 'এখনই নিবন্ধন করুন:')}`, link);
+    return lines.join('\n').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  };
   const copy = async (text: string, done: string) => { await navigator.clipboard.writeText(text); note(done); };
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-blue-wash p-3.5">
@@ -192,6 +204,11 @@ function ShareIt({ f, open, busy }: { f: RegForm; open: (on: boolean) => unknown
         <>
           <div className="flex items-center gap-2"><input className="input input-sm" readOnly value={link} aria-label={t('Link', 'লিংক')} onFocus={x => x.target.select()} /><IconButton icon="copy" tone="soft" label={t('Copy link', 'লিংক কপি')} onClick={() => copy(link, t('Link copied', 'লিংক কপি হয়েছে'))} /></div>
           <SharedNote of={state} />
+          {/* Message preview */}
+          <div className="rounded-lg border border-line bg-white px-3 py-2">
+            <p className="mb-1 text-[0.72rem] font-semibold uppercase tracking-wider text-soft">{t('Message preview', 'বার্তার পূর্বরূপ')}</p>
+            <pre className="whitespace-pre-wrap text-[0.84rem] leading-relaxed">{words()}</pre>
+          </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={state.waiting} className="btn btn-sm btn-main" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(words())}`, '_blank', 'noopener')}><Icon name="whatsapp" />{t('Send on WhatsApp', 'হোয়াটসঅ্যাপে পাঠান')}</button>
             <button type="button" className="btn btn-sm" onClick={() => copy(words(), t('Message copied', 'বার্তা কপি হয়েছে'))}><Icon name="copy" />{t('Copy the message', 'বার্তা কপি করুন')}</button>

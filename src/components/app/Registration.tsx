@@ -4,7 +4,7 @@ import { ALWAYS, COLOURS, fromAsk, hasOptions, isCore, item, KINDS, MOST_ITEMS, 
 import { TEMPLATES } from '@/lib/form-templates';
 import { pathOf } from '@/lib/link';
 import { wish } from '@/lib/short';
-import { bi, dateParts, langOfText, say as sayIn, toLatinDigits, today } from '@/lib/text';
+import { bi, dateParts, langOfText, say as sayIn, timeText, toLatinDigits, today } from '@/lib/text';
 import type { Field as Detail, FormDesign, FormItem, FormKind, RegForm as RegFormType } from '@/lib/types';
 import { useApp } from './app';
 import { useEvent, useOrigin } from './event';
@@ -338,6 +338,7 @@ export function Registration() {
                 <td className="border-b border-line/70 px-4 py-3 align-middle text-[0.9rem] text-soft max-sm:hidden">{event.updatedAt ? new Date(event.updatedAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
                 <td className="border-b border-line/70 px-4 py-3 align-middle">
                   <div className="flex justify-end gap-2">
+                    {f.on && f.code && <button className="btn btn-sm" onClick={() => { if (!d && f.design) setD(f.design); setShowShare(true); }}><Icon name="share" size={14} />{t('Share', 'শেয়ার')}</button>}
                     <button className="btn btn-sm" onClick={openEditor}><Icon name="edit" size={14} />{t('Edit', 'সম্পাদনা')}</button>
                     <button className="btn btn-sm" onClick={() => { openEditor(); setTimeout(() => setRightTab('settings'), 50); }}><Icon name="settings" size={14} />{t('Settings', 'সেটিংস')}</button>
                   </div>
@@ -357,6 +358,13 @@ export function Registration() {
       {showTemplate && (
         <Dialog title={t('Create a new form', 'নতুন ফর্ম তৈরি করুন')} sub={t('Choose a template to get started. You can customise every field afterwards.', 'শুরু করতে একটি টেমপ্লেট বেছে নিন। পরে সব ফিল্ড পরিবর্তন করতে পারবেন।')} size="l" onClose={() => setShowTemplate(false)}>
           <TemplatePicker onPick={start} />
+        </Dialog>
+      )}
+
+      {/* Share modal (list view) */}
+      {showShare && f && (
+        <Dialog title={t('Share form', 'ফর্ম শেয়ার')} size="m" onClose={() => setShowShare(false)}>
+          <ShareContent f={f} d={d} open={on => store(on)} busy={busy} />
         </Dialog>
       )}
     </main>
@@ -501,7 +509,27 @@ function SettingsPanel({ d, edit }: { d: FormDesign; edit: (x: Partial<FormDesig
 
 function ShareContent({ f, d, open, busy }: { f: RegFormType; d: FormDesign | null; open: (on: boolean) => unknown; busy: boolean }) {
   const { t, say, lang, note } = useApp(), { event, settings, short } = useEvent(), e = event.data, origin = useOrigin(), site = settings.publicUrl || origin, here = f.on && f.code ? wish(site, e, 'r', f.code, lang) : null, state = useShared(here ? [here] : []), link = here ? short.of(here.long) : '';
-  const words = () => { const dp = dateParts(e.date); return [`*${say(e.title)}*`, [sayIn(dp?.full, lang), say(e.venue)].filter(Boolean).join(', '), '', t('Register here:', 'এখানে নিবন্ধন করুন:'), link, '', say(e.org)].join('\n').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); };
+  const words = () => {
+    const dp = dateParts(e.date), tt = e.time ? timeText(e.time) : null;
+    const lines: string[] = [];
+    // Organisation name as header
+    const org = say(e.org);
+    if (org) lines.push(`*${org}*`, '');
+    // Event title
+    lines.push(`*${say(e.title)}*`);
+    // Date and time line
+    const dateTime = [sayIn(dp?.full, lang), tt ? sayIn(tt, lang) : ''].filter(Boolean).join(lang === 'bn' ? ', ' : ' at ');
+    if (dateTime) lines.push(`${t('Date:', 'তারিখ:')} ${dateTime}`);
+    // Venue
+    const venue = say(e.venue);
+    if (venue) lines.push(`${t('Venue:', 'স্থান:')} ${venue}`);
+    // Deadline if set
+    const design = d ?? f.design;
+    if (design?.until) { const udp = dateParts(design.until); if (udp) lines.push(`${t('Deadline:', 'শেষ তারিখ:')} ${sayIn(udp.plain, lang)}`); }
+    // Registration link
+    lines.push('', `${t('Register now:', 'এখনই নিবন্ধন করুন:')}`, link);
+    return lines.join('\n').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  };
   const copy = async (text: string, done: string) => { await navigator.clipboard.writeText(text); note(done); };
   return (
     <div className="flex flex-col gap-4">
@@ -510,6 +538,11 @@ function ShareContent({ f, d, open, busy }: { f: RegFormType; d: FormDesign | nu
         <>
           <div className="flex items-center gap-2"><input className="input" readOnly value={link} aria-label={t('Link', 'লিংক')} onFocus={x => x.target.select()} /><IconButton icon="copy" tone="soft" label={t('Copy link', 'লিংক কপি')} onClick={() => copy(link, t('Link copied', 'লিংক কপি হয়েছে'))} /></div>
           <SharedNote of={state} />
+          {/* Message preview */}
+          <div className="rounded-xl border border-line bg-ground px-4 py-3">
+            <p className="mb-1.5 text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('Message preview', 'বার্তার পূর্বরূপ')}</p>
+            <pre className="whitespace-pre-wrap text-[0.88rem] leading-relaxed">{words()}</pre>
+          </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={state.waiting} className="btn btn-main" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(words())}`, '_blank', 'noopener')}><Icon name="whatsapp" />{t('Send on WhatsApp', 'হোয়াটসঅ্যাপে পাঠান')}</button>
             <button type="button" className="btn" onClick={() => copy(words(), t('Message copied', 'বার্তা কপি হয়েছে'))}><Icon name="copy" />{t('Copy the message', 'বার্তা কপি করুন')}</button>

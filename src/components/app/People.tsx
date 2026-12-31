@@ -40,8 +40,9 @@ type Window = { is: 'form'; person: Person | null } | { is: 'congrats'; person: 
 
 export function People() {
   const { t, say, lang, note, save, ask } = useApp(), { event, people, joining, putPeople, dropPeople, settings, designFor } = useEvent(), e = event.data, params = useSearchParams(), asked = params.get('card'), wants = params.get('cards'), path = usePathname();
-  const [find, setFind] = useState(''), [show, setShow] = useState('all'), [pass, setPass] = useState(''), [sort, setSort] = useState<Sort>({ key: 'sl', up: true }), sorting = { sort, onSort: setSort }, [as, setAs] = useState<'list' | 'cards'>('list');
+  const [find, setFind] = useState(''), [show, setShow] = useState('all'), [pass, setPass] = useState(''), [source, setSource] = useState(''), [sort, setSort] = useState<Sort>({ key: 'sl', up: false }), sorting = { sort, onSort: setSort }, [as, setAs] = useState<'list' | 'cards'>('list');
   const [picked, setPicked] = useState<Set<string>>(new Set()), [view, setView] = useState<string | null>(asked), [win, setWin] = useState<Window>(null), close = () => setWin(null);
+  const [page, setPage] = useState(1), [perPage, setPerPage] = useState(25);
 
   // The page with the designs leads straight to the cards: ?cards=make or ?cards=show.
   useEffect(() => { if (!wants) return; go(path, true); if (joining.length) setWin({ is: 'ready', people: joining, make: wants === 'make' ? joining.filter(p => statusOf(p) === 'none') : [] }); }, [wants]);
@@ -54,11 +55,12 @@ export function People() {
     const q = toLatinDigits(wanted);
     const out = people.filter(p => {
       if (pass && p.data.pass !== pass) return false;
+      if (source === 'form' && p.data.viaForm !== 'yes') return false;
+      if (source === 'member' && p.data.viaForm === 'yes') return false;
       if (show === 'nophoto' && p.photo) return false;
       if (show === 'check' && !problems.has(p.id)) return false;
       if (show === 'in' && !joins(p)) return false;
       if (show === 'out' && joins(p)) return false;
-      if (show === 'online' && !p.data.viaForm) return false;
       if (show === 'nocard' && (!joins(p) || statusOf(p) !== 'none')) return false;
       if (show === 'toprint' && (!joins(p) || statusOf(p) === 'printed')) return false;
       if (show === 'edited' && !isEdited(p)) return false;
@@ -68,7 +70,15 @@ export function People() {
     const value = (p: Person) => (sort.key === 'sl' ? p.sl : sort.key === 'name' ? (p.data.name || p.data.name_bn || '').toLowerCase() : sort.key === 'card' ? (joins(p) ? statusOf(p) : 'away') : sort.key === 'takesPart' ? (joins(p) ? 'a' : 'b') : (p.data[sort.key] ?? '').toLowerCase());
     const by = (a: Person, b: Person) => { const [x, y] = [value(a), value(b)]; return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); };
     return out.sort((a, b) => (sort.up ? by(a, b) : by(b, a)) || a.sl - b.sl);
-  }, [people, wanted, pass, show, problems, sort]);
+  }, [people, wanted, pass, source, show, problems, sort]);
+
+  // Reset to page 1 when any filter changes.
+  useEffect(() => { setPage(1); }, [wanted, pass, source, show]);
+
+  const totalPages = Math.max(1, Math.ceil(list.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * perPage;
+  const paged = as === 'cards' ? list : list.slice(pageStart, pageStart + perPage);
 
   const marked = people.filter(p => picked.has(p.id)), clear = () => setPicked(new Set());
   const toggle = (id: string) => setPicked(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
@@ -93,7 +103,7 @@ export function People() {
   const openForm = (person: Person | null) => setWin({ is: 'form', person });
   const openCopy = async () => { const names = await save(listEventNames(event.id)); if (names) setWin({ is: 'copy', list: names }); };
 
-  const seeNoPhoto = () => { close(); setAs('list'); setFind(''); setPass(''); setShow('nophoto'); };
+  const seeNoPhoto = () => { close(); setAs('list'); setFind(''); setPass(''); setSource(''); setShow('nophoto'); };
 
   const windows = (
     <>
@@ -133,16 +143,20 @@ export function People() {
     );
 
   // What the card buttons work on: the people who are ticked, or else everyone.
-  const some = marked.length > 0, group = some ? marked.filter(joins) : joining, waiting = group.filter(p => statusOf(p) === 'none'), n = joining.length, ready = joining.filter(p => statusOf(p) !== 'none').length, arrived = joining.filter(p => p.arrivedAt).length, away = people.length - n, online = count(p => !!p.data.viaForm);
+  const some = marked.length > 0, group = some ? marked.filter(joins) : joining, waiting = group.filter(p => statusOf(p) === 'none'), n = joining.length, ready = joining.filter(p => statusOf(p) !== 'none').length, arrived = joining.filter(p => p.arrivedAt).length, away = people.length - n, online = count(p => !!p.data.viaForm), members = people.length - online;
   return (
     <main className="mx-auto flex max-w-[92rem] flex-col gap-3 px-4 pt-5 pb-16 sm:px-6">
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-56 flex-1 max-sm:order-1 sm:max-w-sm"><span className="sr-only">{t('Search people', 'নাম খুঁজুন')}</span><Icon name="search" size={17} className="pointer-events-none absolute inset-y-0 left-3 my-auto text-soft" />
           <input type="search" className="input !pl-9" placeholder={t('Name, ID or mobile', 'নাম, আইডি বা মোবাইল')} value={find} onChange={x => setFind(x.target.value)} /></label>
         <Select label={t('Show', 'দেখান')} hideLabel className="w-48 max-sm:order-3 max-sm:w-[calc(50%-2.05rem)]" value={show} onChange={setShow} options={[
-          { value: 'all', label: t('Everyone', 'সবাই') }, { value: 'in', label: t(`Participating (${n})`, `অংশ নিচ্ছেন (${n})`) }, { value: 'out', label: t(`Not participating (${away})`, `অংশ নিচ্ছেন না (${away})`) }, ...(online ? [{ value: 'online', label: t(`Registered online (${online})`, `অনলাইনে নিবন্ধিত (${online})`) }] : []), { value: 'check', label: t(`Please check (${problems.size})`, `যাচাই দরকার (${problems.size})`) }, { value: 'nophoto', label: t(`No photo (${count(p => !p.photo)})`, `ছবি নেই (${count(p => !p.photo)})`) },
+          { value: 'all', label: t('Everyone', 'সবাই') }, { value: 'in', label: t(`Participating (${n})`, `অংশ নিচ্ছেন (${n})`) }, { value: 'out', label: t(`Not participating (${away})`, `অংশ নিচ্ছেন না (${away})`) }, { value: 'check', label: t(`Please check (${problems.size})`, `যাচাই দরকার (${problems.size})`) }, { value: 'nophoto', label: t(`No photo (${count(p => !p.photo)})`, `ছবি নেই (${count(p => !p.photo)})`) },
           { value: 'nocard', label: t(`Card not made (${n - ready})`, `কার্ড তৈরি হয়নি (${n - ready})`) }, { value: 'toprint', label: t(`Not printed (${joining.filter(p => statusOf(p) !== 'printed').length})`, `প্রিন্ট হয়নি (${joining.filter(p => statusOf(p) !== 'printed').length})`) },
           { value: 'edited', label: t(`Card changed by hand (${count(isEdited)})`, `হাতে বদলানো কার্ড (${count(isEdited)})`) }, { value: 'arrived', label: t(`Arrived (${count(p => !!p.arrivedAt)})`, `উপস্থিত (${count(p => !!p.arrivedAt)})`) }]} />
+        <Select label={t('Source', 'উৎস')} hideLabel className="w-48 max-sm:order-3 max-sm:w-[calc(50%-2.05rem)]" value={source} onChange={setSource} options={[
+          { value: '', label: t('All sources', 'সব উৎস') },
+          { value: 'member', label: t(`Organisation members (${members})`, `সংগঠনের সদস্য (${members})`) },
+          { value: 'form', label: t(`Form registrants (${online})`, `ফর্মে নিবন্ধিত (${online})`) }]} />
         <Select label={t('Pass type', 'পাসের ধরন')} hideLabel className="w-44 min-[84rem]:w-40 max-sm:order-3 max-sm:w-[calc(50%-2.05rem)]" value={pass} onChange={setPass} options={[{ value: '', label: t('All passes', 'সব পাস') }, ...e.passTypes.map(x => ({ value: x.id, label: `${say(x.label)} (${count(p => p.data.pass === x.id)})` }))]} />
         <div role="group" aria-label={t('Show as', 'যেভাবে দেখাবে')} className="choice !flex-nowrap max-sm:order-2">
           {([['list', t('List', 'তালিকা')], ['cards', t('Cards', 'কার্ড')]] as const).map(([v, text]) => <button key={v} aria-pressed={as === v} onClick={() => setAs(v)} aria-label={text} className="flex items-center gap-1.5"><Icon name={v === 'list' ? 'list' : 'grid'} size={16} /><span className="max-sm:hidden">{text}</span></button>)}
@@ -187,7 +201,7 @@ export function People() {
             </div>
       </section>
 
-      {list.length < people.length && <p className="hint">{t(`${list.length} of ${people.length} people shown`, `${people.length} জনের মধ্যে ${list.length} জন দেখানো হচ্ছে`)} <button className="link ml-1.5" onClick={() => { setFind(''); setShow('all'); setPass(''); }}>{t('Show everyone', 'সবাইকে দেখান')}</button></p>}
+      {list.length < people.length && <p className="hint">{t(`${list.length} of ${people.length} people shown`, `${people.length} জনের মধ্যে ${list.length} জন দেখানো হচ্ছে`)} <button className="link ml-1.5" onClick={() => { setFind(''); setShow('all'); setPass(''); setSource(''); }}>{t('Show everyone', 'সবাইকে দেখান')}</button></p>}
 
       {!(as === 'cards' ? list.some(joins) : list.length) ? <Empty title={t('No matches found', 'কোনো মিল পাওয়া যায়নি')}><p>{t('Change the search or the filter.', 'খোঁজা বা ফিল্টার বদলে দেখুন।')}</p></Empty> : as === 'cards' ? (
         <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] sm:gap-4">
@@ -204,11 +218,16 @@ export function People() {
             );
           })}
         </ul>
-      ) : show === 'all' && !wanted && !pass ? (
+      ) : show === 'all' && !wanted && !pass && !source ? (
         /* Split view: Participating and Not participating shown separately */
-        <SplitPeopleView list={list} columns={columns} idShown={idShown} otherShown={otherShown} sorting={sorting} picked={picked} setPicked={setPicked} toggle={toggle} problems={problems} nameOf={nameOf} cell={cell} takes={takes} openForm={openForm} setView={setView} />
+        <SplitPeopleView list={paged} columns={columns} idShown={idShown} otherShown={otherShown} sorting={sorting} picked={picked} setPicked={setPicked} toggle={toggle} problems={problems} nameOf={nameOf} cell={cell} takes={takes} openForm={openForm} setView={setView} rowOffset={pageStart} />
       ) : (
-        <PeopleTable list={list} columns={columns} idShown={idShown} otherShown={otherShown} sorting={sorting} picked={picked} setPicked={setPicked} toggle={toggle} problems={problems} nameOf={nameOf} cell={cell} takes={takes} openForm={openForm} setView={setView} />
+        <PeopleTable list={paged} columns={columns} idShown={idShown} otherShown={otherShown} sorting={sorting} picked={picked} setPicked={setPicked} toggle={toggle} problems={problems} nameOf={nameOf} cell={cell} takes={takes} openForm={openForm} setView={setView} rowOffset={pageStart} />
+      )}
+
+      {/* Pagination controls */}
+      {as !== 'cards' && list.length > 0 && (
+        <Pagination page={safePage} totalPages={totalPages} perPage={perPage} total={list.length} pageStart={pageStart} pageEnd={Math.min(pageStart + perPage, list.length)} onPage={setPage} onPerPage={v => { setPerPage(v); setPage(1); }} />
       )}
       {windows}
     </main>
@@ -238,21 +257,24 @@ type TableProps = {
   picked: Set<string>; setPicked: (s: Set<string>) => void; toggle: (id: string) => void; problems: ReturnType<typeof problemsOf>;
   nameOf: (p: Person) => string; cell: (p: Person, f: Field) => string; takes: (who: Person[], v: 'yes' | 'no') => Promise<void>;
   openForm: (person: Person | null) => void; setView: (id: string) => void;
+  /** Offset for the first row's visual row number (0-based). */
+  rowOffset: number;
 };
 
 function PeopleTableBody({ rows, ...props }: TableProps & { rows: Person[] }) {
   const { t, say, lang } = useApp(), { event } = useEvent(), e = event.data;
   return (
     <>
-      {rows.map(p => {
+      {rows.map((p, i) => {
         const on = props.picked.has(p.id), type = e.passTypes.find(x => x.id === p.data.pass), issue = props.problems.get(p.id), name = props.nameOf(p), other = lang === 'bn' ? p.data.name : p.data.name_bn;
         const here = joins(p), open = () => (here ? props.setView(p.id) : props.openForm(p)), tone = on ? 'bg-blue-wash' : 'bg-white group-hover:bg-pale', td = `border-b border-line/70 py-1.5 align-middle max-sm:border-0 ${tone}`, mid = `${td} ${cellGap}`;
         const viaForm = p.data.viaForm === 'yes';
+        const rowNum = props.rowOffset + i + 1;
         return (
           <tr key={p.id} className="group cursor-pointer max-sm:grid max-sm:grid-cols-[2.75rem_1fr_auto] max-sm:border-b max-sm:border-line max-sm:last:border-0"
             onClick={x => { if (!(x.target as Element).closest('button, input, a, label, [data-own]') && !getSelection()?.toString()) open(); }}>
             <td data-own className={`${td} pr-1 pl-5 max-lg:pl-4`}><input type="checkbox" aria-label={t(`Select ${name}`, `${name} বাছাই`)} checked={on} onChange={() => props.toggle(p.id)} /></td>
-            <td className={`${mid} tabular-nums max-lg:hidden`}>{digits(String(p.sl).padStart(2, '0'))[lang]}</td>
+            <td className={`${mid} tabular-nums max-lg:hidden`}>{digits(String(rowNum).padStart(2, '0'))[lang]}</td>
             <th scope="row" className={`${mid} text-left font-normal`}>
               <div className="flex items-center gap-3 sm:min-w-40 xl:min-w-44 min-[1440px]:min-w-48">
                 <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-tint font-semibold text-blue-deep">
@@ -289,7 +311,7 @@ function PeopleTableHead({ props }: { props: TableProps }) {
     <thead className="max-sm:hidden">
       <tr>
         <th scope="col" className="w-11 border-b border-line bg-white py-2.5 pr-1 pl-5 text-left max-lg:pl-4"><input type="checkbox" aria-label={t('Select everyone shown', 'দেখানো সবাইকে বাছাই')} checked={props.list.every(p => props.picked.has(p.id))} onChange={x => props.setPicked(x.target.checked ? new Set(props.list.map(p => p.id)) : new Set())} /></th>
-        <Head k="sl" className="max-lg:hidden" {...props.sorting}>{t('SL', 'ক্রম')}</Head><Head k="name" {...props.sorting}>{say(e.fields.find(f => f.key === 'name')?.label)}</Head>
+        <Head k="sl" className="max-lg:hidden" {...props.sorting}>{t('#', '#')}</Head><Head k="name" {...props.sorting}>{say(e.fields.find(f => f.key === 'name')?.label)}</Head>
         {props.columns.map(f => <Head key={f.key} k={f.key} className={narrow(f.key)} {...props.sorting}>{say(f.label)}</Head>)}
         <Head k="pass" className="max-lg:hidden" {...props.sorting}>{t('Pass', 'পাস')}</Head><Head k="takesPart" className="max-sm:hidden" {...props.sorting}>{t('Status', 'অবস্থা')}</Head><Head k="card" {...props.sorting}>{t('Card', 'কার্ড')}</Head>
         <th scope="col" className="sticky right-0 w-24 border-b border-line bg-white py-2.5 pr-4 pl-2 text-center text-[0.9rem] leading-tight font-semibold whitespace-nowrap text-soft">{t('Actions', 'কাজ')}</th>
@@ -328,7 +350,7 @@ function SplitPeopleView(props: TableProps) {
             <table className="w-full border-separate border-spacing-0 max-sm:block">
               <PeopleTableHead props={{ ...props, list: inList }} />
               <tbody className="max-sm:block">
-                <PeopleTableBody {...props} rows={inList} />
+                <PeopleTableBody {...props} rows={inList} rowOffset={props.rowOffset} />
               </tbody>
             </table>
           </div>
@@ -348,13 +370,48 @@ function SplitPeopleView(props: TableProps) {
             <table className="w-full border-separate border-spacing-0 max-sm:block">
               <PeopleTableHead props={{ ...props, list: outList }} />
               <tbody className="max-sm:block">
-                <PeopleTableBody {...props} rows={outList} />
+                <PeopleTableBody {...props} rows={outList} rowOffset={props.rowOffset + inList.length} />
               </tbody>
             </table>
           </div>
         </section>
       )}
     </div>
+  );
+}
+
+/** Page controls: rows per page, page numbers, and showing X–Y of Z. */
+function Pagination({ page, totalPages, perPage, total, pageStart, pageEnd, onPage, onPerPage }: { page: number; totalPages: number; perPage: number; total: number; pageStart: number; pageEnd: number; onPage: (p: number) => void; onPerPage: (n: number) => void }) {
+  const { t, lang } = useApp();
+  // Build a compact list of page numbers: first, last, and a window around the current page.
+  const pages: (number | '...')[] = [];
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= page - 1 && i <= page + 1)) { pages.push(i); }
+    else if (pages[pages.length - 1] !== '...') { pages.push('...'); }
+  }
+  const d = (n: number) => digits(n)[lang];
+  return (
+    <nav aria-label={t('Pagination', 'পৃষ্ঠা')} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2.5 text-[0.9rem]">
+      <div className="flex items-center gap-2 text-soft">
+        <label className="flex items-center gap-1.5">
+          {t('Rows', 'সারি')}
+          <select className="rounded-lg border border-edge bg-white py-1 pr-6 pl-2 text-[0.88rem] font-medium text-ink" value={perPage} onChange={e => onPerPage(Number(e.target.value))}>
+            {[10, 25, 50, 100].map(n => <option key={n} value={n}>{d(n)}</option>)}
+          </select>
+        </label>
+        <span className="hidden sm:inline">{t(`Showing ${pageStart + 1}–${pageEnd} of ${total}`, `${d(total)} জনের মধ্যে ${d(pageStart + 1)}–${d(pageEnd)} দেখানো হচ্ছে`)}</span>
+        <span className="sm:hidden">{d(pageStart + 1)}–{d(pageEnd)} / {d(total)}</span>
+      </div>
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1">
+          <button className="grid size-8 place-items-center rounded-lg hover:bg-pale disabled:opacity-30" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label={t('Previous page', 'আগের পৃষ্ঠা')}><Icon name="back" size={15} /></button>
+          {pages.map((p, i) => p === '...' ? <span key={`e${i}`} className="px-1 text-soft">…</span> : (
+            <button key={p} onClick={() => onPage(p)} aria-current={p === page ? 'page' : undefined} className={`grid size-8 place-items-center rounded-lg text-[0.88rem] font-medium tabular-nums ${p === page ? 'bg-blue text-white' : 'hover:bg-pale'}`}>{d(p)}</button>
+          ))}
+          <button className="grid size-8 place-items-center rounded-lg hover:bg-pale disabled:opacity-30" disabled={page >= totalPages} onClick={() => onPage(page + 1)} aria-label={t('Next page', 'পরের পৃষ্ঠা')}><Icon name="right" size={15} /></button>
+        </div>
+      )}
+    </nav>
   );
 }
 

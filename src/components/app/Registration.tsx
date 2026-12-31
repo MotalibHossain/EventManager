@@ -126,47 +126,116 @@ export function Registration() {
     const fieldName = (x: FormItem) => say(x.label) || say(e.fields.find(ff => ff.key === x.key)?.label) || (x.kind === 'note' ? say(x.hint) : '') || t('No name yet', 'নাম দেওয়া হয়নি');
     const lastItem = d.items[d.items.length - 1];
     const addBelowName = selectedField ? fieldName(d.items.find(x => x.key === selectedField) ?? lastItem) : lastItem ? fieldName(lastItem) : '';
+    const inForm = new Set(d.items.map(x => x.key));
+
+    // Group consecutive HALF-width fields into rows for side-by-side display
+    const isHalfField = (x: FormItem) => ['name', 'mobile', 'email', 'member_id', 'department', 'year', 'blood'].includes(x.key) || x.kind === 'number' || x.kind === 'date';
+    const rows: { items: { item: FormItem; index: number }[] }[] = [];
+    d.items.forEach((x, i) => {
+      const half = isHalfField(x);
+      if (half && rows.length > 0 && rows[rows.length - 1].items.length === 1 && isHalfField(rows[rows.length - 1].items[0].item)) {
+        rows[rows.length - 1].items.push({ item: x, index: i });
+      } else {
+        rows.push({ items: [{ item: x, index: i }] });
+      }
+    });
+
+    const renderFieldCard = (x: FormItem, i: number, inRow: boolean) => {
+      const fixed = ALWAYS.includes(x.key), core = isCore(x.key), on = selectedField === x.key;
+      const name = fieldName(x);
+      const half = isHalfField(x);
+      const kindLabel = core ? (x.key === 'name' ? t('SHORT TEXT', 'ছোট লেখা') : x.key === 'mobile' ? t('PHONE', 'ফোন') : x.key === 'email' ? t('EMAIL', 'ইমেইল') : kinds[x.kind].toUpperCase()) : kinds[x.kind].toUpperCase();
+      return (
+        <div key={x.key} id={`field-${x.key}`} className={`group/field relative flex-1 rounded-xl border bg-white transition-shadow ${on ? 'border-blue-deep ring-2 ring-blue/30 shadow-sm' : 'border-line shadow-xs hover:shadow-sm hover:border-edge'} ${inRow ? 'min-w-0' : ''}`}>
+          {/* Field header bar */}
+          <div className={`flex items-center gap-1.5 rounded-t-xl px-3 py-1.5 text-[0.72rem] ${on ? 'bg-blue-wash/60' : 'bg-ground/60'}`}>
+            <span className="cursor-grab text-soft/60 hover:text-soft" title={t('Drag to reorder', 'ক্রম বদলাতে টানুন')}>⠿</span>
+            <span className="flex items-center gap-1 font-semibold uppercase text-soft"><FieldTypeIcon kind={x.kind} core={core} fieldKey={x.key} /> {kindLabel}</span>
+            {x.must && <span className="rounded-sm bg-blue-tint px-1.5 py-px text-[0.65rem] font-bold text-blue-deep">{t('REQUIRED', 'আবশ্যক')}</span>}
+            {half && <span className="rounded-sm bg-ground px-1.5 py-px text-[0.65rem] font-bold text-soft">{t('HALF', 'অর্ধেক')}</span>}
+            <span className="ml-auto text-[0.7rem] text-soft/40">{x.key}</span>
+            <div className="ml-1 flex gap-0.5 opacity-0 transition-opacity group-hover/field:opacity-100">
+              <button type="button" className="act" disabled={!i} title={t('Move up', 'উপরে নিন')} onClick={() => move(i, -1)}><Icon size={12} d="M5 12l5-5 5 5" /></button>
+              <button type="button" className="act" disabled={i === d.items.length - 1} title={t('Move down', 'নিচে নিন')} onClick={() => move(i, 1)}><Icon size={12} d="M5 8l5 5 5-5" /></button>
+              <button type="button" className="act" title={t('Copy', 'কপি')} onClick={() => selectField(x.key)}><Icon size={12} d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2M16 4h-4a2 2 0 0 0-2 2v4" /></button>
+              <button type="button" className="act" disabled={fixed} title={t('Remove', 'মুছুন')} onClick={() => { if (!fixed) removeField(x.key); }}><Icon name="trash" size={12} /></button>
+            </div>
+          </div>
+          {/* Field body — click to select */}
+          <button type="button" className="flex w-full flex-col gap-1.5 px-3 py-3 text-left" onClick={() => selectField(x.key)}>
+            <span className="text-[0.9rem] font-semibold leading-snug">{name}{x.must && <span className="text-red"> *</span>}</span>
+            {say(x.hint) && <span className="text-[0.76rem] leading-snug text-soft">{say(x.hint)}</span>}
+            {/* Input preview per kind */}
+            {(x.kind === 'text' || x.kind === 'number') && <span className="mt-0.5 block w-full rounded-lg border border-line bg-ground/30 px-3 py-2" />}
+            {x.kind === 'long' && <span className="mt-0.5 block h-16 w-full rounded-lg border border-line bg-ground/30" />}
+            {x.kind === 'choice' && (
+              <span className="mt-0.5 flex w-full items-center justify-between rounded-lg border border-line bg-ground/30 px-3 py-2 text-[0.84rem] text-soft/50">
+                {t('Choose…', 'বেছে নিন…')}<Icon name="down" size={13} className="text-soft/30" />
+              </span>
+            )}
+            {x.kind === 'many' && (
+              <span className="mt-0.5 flex flex-col gap-1.5">
+                {(x.options.length > 0 ? x.options.slice(0, 3) : [{en:'',bn:''}]).map((o, j) => (
+                  <span key={j} className="flex items-center gap-2 text-[0.84rem] text-soft"><span className="size-4 shrink-0 rounded border border-edge bg-white" />{say(o) || '…'}</span>
+                ))}
+                {x.options.length > 3 && <span className="pl-6 text-[0.76rem] text-soft/60">+{x.options.length - 3}</span>}
+              </span>
+            )}
+            {x.kind === 'tick' && (
+              <span className="mt-0.5 flex items-center gap-2.5 text-[0.84rem] text-soft"><span className="size-4 shrink-0 rounded border border-edge bg-white" />{say(x.label) || '…'}</span>
+            )}
+            {x.kind === 'date' && (
+              <span className="mt-0.5 flex w-full items-center gap-2 rounded-lg border border-line bg-ground/30 px-3 py-2 text-[0.84rem] text-soft/40">
+                <Icon name="calendar" size={14} className="text-soft/40" />{t('dd/mm/yyyy', 'দিন/মাস/বছর')}
+              </span>
+            )}
+          </button>
+        </div>
+      );
+    };
 
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-white">
         {/* ---- Top bar ---- */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-2 sm:px-6">
-          <button className="flex items-center gap-1.5 rounded-lg p-1 text-soft hover:text-ink" onClick={backToList}><Icon name="back" size={18} /></button>
+        <div className="flex items-center gap-3 border-b border-line bg-white px-3 py-2 sm:px-5">
+          <button className="flex shrink-0 items-center gap-1.5 rounded-lg p-1.5 text-soft transition-colors hover:bg-pale hover:text-ink" onClick={backToList}><Icon name="back" size={18} /></button>
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-blue-tint"><Icon name="sheet" size={16} className="text-blue-deep" /></span>
             <div className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate font-semibold">{formTitle}</span>
-              <span className="flex items-center gap-1.5 text-[0.8rem] text-soft">
-                {isPublished ? <span className="inline-flex items-center rounded-full bg-green-wash px-1.5 py-px text-[0.72rem] font-semibold text-green">{t('Published', 'প্রকাশিত')}</span> : <span className="inline-flex items-center rounded-full bg-ground px-1.5 py-px text-[0.72rem] font-semibold text-soft">{t('Draft', 'খসড়া')}</span>}
-                {changed ? <span>{t('Unsaved changes', 'অসংরক্ষিত পরিবর্তন')}</span> : <span className="flex items-center gap-1"><Icon name="check" size={12} />{t('Saved', 'সংরক্ষিত')}</span>}
+              <span className="truncate text-[0.95rem] font-bold">{formTitle}</span>
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.78rem] text-soft">
+                {isPublished ? <span className="inline-flex items-center rounded-full bg-green-wash px-2 py-px text-[0.7rem] font-bold text-green">{t('Published', 'প্রকাশিত')}</span> : <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-px text-[0.7rem] font-bold text-amber-600">{t('Draft', 'খসড়া')}</span>}
+                <span className="hidden text-soft/40 sm:inline">·</span>
+                {changed ? <span className="text-amber-600">{t('Unsaved changes', 'অসংরক্ষিত পরিবর্তন')}</span> : <span className="flex items-center gap-1 text-soft"><Icon name="check" size={11} />{t('All changes saved', 'সব পরিবর্তন সংরক্ষিত')}</span>}
               </span>
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            {isPublished && f?.code && <button className="btn btn-sm" onClick={() => setShowShare(true)}><Icon name="share" size={15} /><span className="max-sm:hidden">{t('Share', 'শেয়ার')}</span></button>}
-            {online > 0 && <span className="hidden items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[0.88rem] font-medium sm:flex"><Icon name="people" size={15} className="text-soft" />{t('Submissions', 'জমা')} <span className="rounded-full bg-ground px-1.5 text-[0.82rem] font-semibold tabular-nums">{online}</span></span>}
+            {online > 0 && <button className="hidden items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[0.84rem] font-medium transition-colors hover:bg-pale sm:flex" onClick={() => setShowShare(true)}><Icon name="people" size={15} className="text-soft" /><span className="max-md:hidden">{t('Submissions', 'জমা')}</span> <span className="rounded-full bg-ground px-1.5 text-[0.8rem] font-bold tabular-nums">{online}</span></button>}
             {isPublished ? (
               <button className="btn btn-sm" disabled={busy} onClick={unpublish}>{t('Unpublish', 'অপ্রকাশিত করুন')}</button>
+            ) : null}
+            {changed ? (
+              <button className="btn btn-sm btn-main" disabled={busy || !changed} onClick={async () => { if (await store()) note(t('Form saved', 'ফর্ম সংরক্ষিত হয়েছে')); }}>{busy ? t('Saving…', 'সংরক্ষণ…') : t('Save changes', 'পরিবর্তন সংরক্ষণ')}</button>
             ) : (
-              <button className="btn btn-sm btn-main" disabled={busy} onClick={publish}><Icon name="check" size={15} />{t('Publish', 'প্রকাশ করুন')}</button>
+              <button className="btn btn-sm btn-main" disabled={busy} onClick={isPublished ? () => setShowShare(true) : publish}>{isPublished ? <><Icon name="share" size={14} /><span className="max-sm:hidden">{t('Share', 'শেয়ার')}</span></> : <><Icon name="check" size={14} />{t('Publish', 'প্রকাশ করুন')}</>}</button>
             )}
-            {changed && <button className={`btn btn-sm ${isPublished ? 'btn-main' : ''}`} disabled={busy || !changed} onClick={async () => { if (await store()) note(t('Form saved', 'ফর্ম সংরক্ষিত হয়েছে')); }}>{busy ? t('Saving…', 'সংরক্ষণ…') : t('Save', 'সংরক্ষণ')}</button>}
           </div>
         </div>
 
         {/* ---- Three-column body ---- */}
         <div className="flex min-h-0 flex-1">
           {/* LEFT: Field names navigator */}
-          <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r border-line bg-white p-3 lg:flex">
-            <p className="mb-2 text-[0.72rem] font-semibold uppercase tracking-wider text-soft">{t('Fields in this form', 'এই ফর্মের ফিল্ড')}</p>
-            <nav className="flex flex-col gap-0.5">
+          <aside className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-white lg:flex xl:w-64">
+            <p className="px-5 pt-4 pb-2 text-[0.82rem] font-semibold uppercase tracking-wider text-soft">{t('Fields in this form', 'এই ফর্মের ফিল্ড')}</p>
+            <nav className="flex flex-col gap-0.5 px-3 pb-3">
               {d.items.map(x => {
                 const on = selectedField === x.key, name = fieldName(x);
                 return (
-                  <button key={x.key} type="button" className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.84rem] transition-colors ${on ? 'bg-blue-wash font-semibold text-blue-deep' : 'font-medium text-ink hover:bg-pale'}`} onClick={() => selectField(x.key)}>
-                    <span className="grid size-5 shrink-0 place-items-center text-soft"><FieldTypeIcon kind={x.kind} core={isCore(x.key)} fieldKey={x.key} /></span>
+                  <button key={x.key} type="button" className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[0.94rem] transition-colors ${on ? 'bg-blue-wash font-semibold text-blue-deep' : 'font-medium text-ink hover:bg-pale'}`} onClick={() => selectField(x.key)}>
+                    <span className="grid size-6 shrink-0 place-items-center text-soft"><FieldTypeIcon kind={x.kind} core={isCore(x.key)} fieldKey={x.key} /></span>
                     <span className="min-w-0 truncate">{name}</span>
-                    {x.must && <span className="ml-auto text-[0.7rem] text-red">*</span>}
+                    {x.must && <span className="ml-auto text-[0.78rem] text-red">*</span>}
                   </button>
                 );
               })}
@@ -174,83 +243,48 @@ export function Registration() {
           </aside>
 
           {/* CENTRE: Editable form fields */}
-          <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-pale">
-            <div className="mx-auto w-full max-w-[52rem] p-4 sm:p-6">
-              <div className="flex flex-col gap-2">
-                {d.items.map((x, i) => {
-                  const fixed = ALWAYS.includes(x.key), core = isCore(x.key), on = selectedField === x.key;
-                  const name = fieldName(x);
-                  const half = ['name', 'mobile', 'email', 'member_id', 'department', 'year', 'blood'].includes(x.key) || x.kind === 'number' || x.kind === 'date';
-                  const kindLabel = core ? (x.key === 'name' ? 'SHO…' : x.key === 'mobile' ? 'PHONE' : kinds[x.kind].toUpperCase()) : kinds[x.kind].toUpperCase();
-                  return (
-                    <div key={x.key} id={`field-${x.key}`} className={`group relative rounded-xl border bg-white transition-colors ${on ? 'border-blue ring-1 ring-blue' : 'border-line hover:border-edge'}`}>
-                      {/* Field header bar */}
-                      <div className={`flex items-center gap-1 rounded-t-xl px-3 py-1.5 text-[0.75rem] ${on ? 'bg-blue-wash' : 'bg-ground'}`}>
-                        <span className="cursor-grab text-soft" title={t('Drag to reorder', 'ক্রম বদলাতে টানুন')}>⠿</span>
-                        <span className="flex items-center gap-1 font-semibold text-soft"><FieldTypeIcon kind={x.kind} core={core} fieldKey={x.key} /> {kindLabel}</span>
-                        {x.must && <span className="rounded bg-blue-tint px-1 text-[0.68rem] font-semibold text-blue-deep">{t('REQUIRED', 'আবশ্যক')}</span>}
-                        {half && <span className="rounded bg-ground px-1 text-[0.68rem] font-semibold text-soft">{t('HALF', 'অর্ধেক')}</span>}
-                        <span className="ml-auto text-soft/50">{x.key}</span>
-                        <div className="ml-2 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                          <button type="button" className="act" disabled={!i} title={t('Move up', 'উপরে নিন')} onClick={() => move(i, -1)}><Icon size={12} d="M5 12l5-5 5 5" /></button>
-                          <button type="button" className="act" disabled={i === d.items.length - 1} title={t('Move down', 'নিচে নিন')} onClick={() => move(i, 1)}><Icon size={12} d="M5 8l5 5 5-5" /></button>
-                          <button type="button" className="act" disabled={fixed} title={t('Remove', 'মুছুন')} onClick={() => { if (!fixed) removeField(x.key); }}><Icon name="trash" size={12} /></button>
-                        </div>
+          <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-pale/80">
+            <div className="mx-auto w-full max-w-[64rem] px-4 py-4 sm:px-6 sm:py-5 xl:px-8">
+              <div className="flex flex-col gap-2.5">
+                {rows.map((row, ri) => {
+                  if (row.items.length === 2) {
+                    return (
+                      <div key={row.items[0].item.key} className="flex gap-2.5 max-sm:flex-col">
+                        {row.items.map(({ item: x, index: i }) => renderFieldCard(x, i, true))}
                       </div>
-                      {/* Field body — click to select */}
-                      <button type="button" className="flex w-full flex-col gap-1 px-3 py-2.5 text-left" onClick={() => selectField(x.key)}>
-                        <span className="text-[0.92rem] font-semibold">{name}{x.must && <span className="text-red"> *</span>}</span>
-                        {say(x.hint) && <span className="text-[0.78rem] text-soft">{say(x.hint)}</span>}
-                        {/* Input preview per kind */}
-                        {(x.kind === 'text' || x.kind === 'number') && <span className={`mt-1 block border-b border-edge pb-1.5 ${half ? 'w-1/2' : 'w-full'}`} />}
-                        {x.kind === 'long' && <span className="mt-1 block h-14 w-full rounded-lg border border-line" />}
-                        {x.kind === 'choice' && (
-                          <span className={`mt-1 flex items-center justify-between rounded-lg border border-line px-3 py-1.5 text-[0.84rem] text-soft/40 ${half ? 'w-1/2' : 'w-full'}`}>
-                            {t('Choose…', 'বেছে নিন…')}<Icon name="down" size={13} className="text-soft/30" />
-                          </span>
-                        )}
-                        {x.kind === 'many' && (
-                          <span className="mt-1 flex flex-col gap-1">
-                            {(x.options.length > 0 ? x.options.slice(0, 3) : [{en:'',bn:''}]).map((o, j) => (
-                              <span key={j} className="flex items-center gap-2 text-[0.84rem] text-soft"><span className="size-3.5 shrink-0 rounded-sm border border-edge" />{say(o) || '…'}</span>
-                            ))}
-                            {x.options.length > 3 && <span className="pl-5.5 text-[0.76rem] text-soft/60">+{x.options.length - 3}</span>}
-                          </span>
-                        )}
-                        {x.kind === 'tick' && (
-                          <span className="mt-1 flex items-center gap-2 text-[0.84rem] text-soft"><span className="size-4 shrink-0 rounded border border-edge" />{say(x.label) || '…'}</span>
-                        )}
-                        {x.kind === 'date' && (
-                          <span className={`mt-1 flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[0.84rem] text-soft/30 ${half ? 'w-1/2' : 'w-full'}`}>
-                            <Icon name="calendar" size={13} />{t('dd/mm/yyyy', 'দিন/মাস/বছর')}
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                  );
+                    );
+                  }
+                  const { item: x, index: i } = row.items[0];
+                  return renderFieldCard(x, i, false);
                 })}
 
                 {/* + Add field below "..." */}
-                <button type="button" className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-white py-3.5 text-[0.88rem] font-medium text-soft hover:border-blue hover:bg-blue-wash hover:text-blue-deep" disabled={full} onClick={() => setShowAddField(true)}>
-                  <Icon name="plus" size={15} />
+                <button type="button" className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-white/80 py-3.5 text-[0.86rem] font-medium text-soft transition-colors hover:border-blue hover:bg-blue-wash hover:text-blue-deep" disabled={full} onClick={() => setShowAddField(true)}>
+                  <Icon name="plus" size={14} />
                   {addBelowName ? t(`Add field below "${addBelowName}"`, `"${addBelowName}" এর নিচে ফিল্ড যোগ করুন`) : t('Add field', 'ফিল্ড যোগ করুন')}
                 </button>
+
+                {/* Submit button preview */}
+                <div className="mt-2 flex flex-col items-center gap-2">
+                  <span className="inline-flex rounded-lg bg-blue px-8 py-2.5 text-[0.92rem] font-semibold text-white shadow-sm">{say(d.button) || t('Send application', 'আবেদন পাঠান')}</span>
+                  <span className="text-[0.75rem] text-soft/60">{t('A spam check (Cloudflare Turnstile) shows above the button on the site.', 'সাইটে বোতামের উপরে স্প্যাম চেক দেখানো হয়।')}</span>
+                </div>
               </div>
             </div>
           </div>
 
           {/* RIGHT: Field details / Settings tabs */}
-          <aside className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-line bg-white lg:flex">
+          <aside className="hidden w-[22rem] shrink-0 flex-col border-l border-line bg-white lg:flex xl:w-96">
             <div className="flex border-b border-line">
               {([['field', 'list', t('Field', 'ফিল্ড')] as const, ['settings', 'settings', t('Settings', 'সেটিংস')] as const]).map(([v, icon, label]) => (
-                <button key={v} className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-[0.88rem] font-medium border-b-[3px] ${rightTab === v ? 'border-aqua font-bold' : 'border-transparent text-soft hover:text-ink'}`} onClick={() => setRightTab(v)}>
-                  <Icon name={icon} size={15} />{label}
+                <button key={v} className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-3 text-[0.92rem] font-medium transition-colors ${rightTab === v ? 'border-blue-deep text-blue-deep' : 'border-transparent text-soft hover:text-ink'}`} onClick={() => setRightTab(v)}>
+                  <Icon name={icon} size={16} />{label}
                 </button>
               ))}
             </div>
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="flex-1 overflow-y-auto px-5 py-5 xl:px-6">
               {rightTab === 'field' ? (
-                sel ? <FieldSettingsPanel item={sel} put={x => put(sel.key, x)} kinds={kinds} index={d.items.findIndex(x => x.key === sel.key)} total={d.items.length} onRemove={ALWAYS.includes(sel.key) ? undefined : () => removeField(sel.key)} /> : <p className="py-8 text-center text-soft">{t('Select a field to edit its settings', 'সেটিংস সম্পাদনা করতে একটি ফিল্ড নির্বাচন করুন')}</p>
+                sel ? <FieldSettingsPanel item={sel} put={x => put(sel.key, x)} kinds={kinds} index={d.items.findIndex(x => x.key === sel.key)} total={d.items.length} onRemove={ALWAYS.includes(sel.key) ? undefined : () => removeField(sel.key)} /> : <p className="py-12 text-center text-[0.92rem] text-soft">{t('Select a field to edit its settings', 'সেটিংস সম্পাদনা করতে একটি ফিল্ড নির্বাচন করুন')}</p>
               ) : (
                 <SettingsPanel d={d} edit={edit} />
               )}
@@ -258,8 +292,17 @@ export function Registration() {
           </aside>
         </div>
 
-        {/* Add field modal */}
-        {showAddField && <AddFieldModal full={full} left={left} inForm={new Set(d.items.map(x => x.key))} onAdd={addField} onClose={() => setShowAddField(false)} />}
+        {/* Mobile bottom bar for adding fields */}
+        <div className="flex items-center justify-between border-t border-line bg-white px-3 py-2 lg:hidden">
+          <button className="btn btn-sm" onClick={() => setShowAddField(true)} disabled={full}><Icon name="plus" size={14} />{t('Add field', 'ফিল্ড যোগ')}</button>
+          <div className="flex gap-1.5">
+            <button className={`btn btn-sm ${rightTab === 'field' ? 'btn-main' : ''}`} onClick={() => { setRightTab('field'); if (sel) { /* scroll to right panel on mobile - handled by modal */ } }}><Icon name="list" size={14} /><span className="max-[400px]:hidden">{t('Field', 'ফিল্ড')}</span></button>
+            <button className={`btn btn-sm ${rightTab === 'settings' ? 'btn-main' : ''}`} onClick={() => setRightTab('settings')}><Icon name="settings" size={14} /><span className="max-[400px]:hidden">{t('Settings', 'সেটিংস')}</span></button>
+          </div>
+        </div>
+
+        {/* Add field modal (mobile fallback) */}
+        {showAddField && <AddFieldModal full={full} left={left} inForm={inForm} onAdd={addField} onClose={() => setShowAddField(false)} />}
 
         {/* Share modal */}
         {showShare && f && (
@@ -426,44 +469,44 @@ function FieldSettingsPanel({ item: x, put, kinds, index, total, onRemove }: { i
   const core = isCore(x.key), fixed = ALWAYS.includes(x.key);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {/* Header */}
-      <div className="flex items-center gap-2 border-b border-line pb-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-tint"><FieldTypeIcon kind={x.kind} core={core} fieldKey={x.key} /></span>
+      <div className="flex items-center gap-3 border-b border-line pb-4">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-blue-tint text-blue-deep"><FieldTypeIcon kind={x.kind} core={core} fieldKey={x.key} /></span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[0.88rem] font-bold">{kinds[x.kind]}</span>
-          <span className="text-[0.78rem] text-soft">{t(`Field ${index + 1} of ${total}`, `ফিল্ড ${index + 1}/${total}`)}</span>
+          <span className="text-[0.95rem] font-bold leading-snug">{kinds[x.kind]}</span>
+          <span className="text-[0.82rem] text-soft">{t(`Field ${index + 1} of ${total}`, `ফিল্ড ${index + 1}/${total}`)}</span>
         </div>
-        {onRemove && <button type="button" className="act act-red" title={t('Remove field', 'ফিল্ড মুছুন')} onClick={onRemove}><Icon name="trash" size={16} /></button>}
+        {onRemove && <button type="button" className="act act-red" title={t('Remove field', 'ফিল্ড মুছুন')} onClick={onRemove}><Icon name="trash" size={18} /></button>}
       </div>
 
       {/* BASICS */}
-      <div className="flex flex-col gap-3">
-        <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('Basics', 'মৌলিক')}</p>
+      <div className="flex flex-col gap-4">
+        <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Basics', 'মৌলিক')}</p>
         {!core && <Select label={t('Type', 'ধরন')} value={x.kind} options={KINDS.map(k => ({ value: k, label: kinds[k] }))} onChange={k => put({ kind: k as FormKind, ...(k === 'note' ? { must: false } : {}) })} />}
         <BiField label={x.kind === 'note' ? t('Heading', 'শিরোনাম') : t('Question (label)', 'প্রশ্ন (লেবেল)')} value={x.label} placeholder={say(e.fields.find(f => f.key === x.key)?.label)} onChange={label => put({ label })} />
-        <div className="flex flex-col gap-1">
-          <span className="text-[0.78rem] font-medium text-soft">{t('Name', 'নাম')}</span>
-          <span className="rounded-md bg-ground px-2.5 py-1.5 font-mono text-[0.84rem]">{x.key}</span>
-          <p className="text-[0.72rem] text-soft">{t('Saved and exported under this name; the page sends it as f.name. It\'s live, so changing it starts a new column in exports.', 'এই নামে সংরক্ষণ ও রপ্তানি হয়।')}</p>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[0.84rem] font-medium text-soft">{t('Name', 'নাম')}</span>
+          <span className="rounded-lg border border-line bg-ground/60 px-3 py-2 font-mono text-[0.88rem] text-ink/70">{x.key}</span>
+          <p className="text-[0.78rem] leading-snug text-soft">{t('Saved and exported under this name; the page sends it as', 'এই নামে সংরক্ষণ ও রপ্তানি হয়, পেজটি পাঠায়')} <code className="rounded bg-ground px-1 py-px text-[0.76rem]">f.{x.key}</code>. {t("It's live, so changing it starts a new column in exports.", 'এটি লাইভ, তাই পরিবর্তন করলে এক্সপোর্টে নতুন কলাম শুরু হবে।')}</p>
         </div>
       </div>
 
       {/* Options for choice/many */}
       {hasOptions(x.kind) && (
-        <div className="flex flex-col gap-2 border-t border-line pt-3">
-          <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('Choices', 'বিকল্প')}</p>
+        <div className="flex flex-col gap-3.5 border-t border-line pt-4">
+          <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Choices', 'বিকল্প')}</p>
           <Options value={x.options} onChange={options => put({ options })} />
         </div>
       )}
 
       {/* ANSWER */}
-      <div className="flex flex-col gap-3 border-t border-line pt-3">
-        <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('Answer', 'উত্তর')}</p>
+      <div className="flex flex-col gap-4 border-t border-line pt-4">
+        <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Answer', 'উত্তর')}</p>
         {x.kind !== 'note' && !fixed && x.key !== 'persons' && (
           <Tick label={t('Required', 'আবশ্যক')} hint={t('The visitor must answer before sending.', 'পাঠানোর আগে উত্তর দিতে হবে।')} checked={x.must} onChange={must => put({ must })} />
         )}
-        {fixed && <p className="text-[0.78rem] text-soft">{t('This field is always required.', 'এই ফিল্ডটি সর্বদা আবশ্যক।')}</p>}
+        {fixed && <p className="rounded-lg bg-ground/60 px-3 py-2 text-[0.84rem] text-soft">{t('This field is always required.', 'এই ফিল্ডটি সর্বদা আবশ্যক।')}</p>}
         <BiField label={t('Help text', 'সহায়ক লেখা')} hint={t('Shown under the question.', 'প্রশ্নের নিচে দেখানো হয়।')} value={x.hint} onChange={hint => put({ hint })} />
       </div>
     </div>
@@ -477,24 +520,24 @@ function SettingsPanel({ d, edit }: { d: FormDesign; edit: (x: Partial<FormDesig
   return (
     <div className="flex flex-col gap-5">
       {/* Design */}
-      <div className="flex flex-col gap-3">
-        <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('Design', 'ডিজাইন')}</p>
-        <Field label={t('Colour', 'রং')}>{() => <div className="flex flex-wrap gap-1.5">{COLOURS.map((c, i) => <button key={c} type="button" aria-pressed={d.color === c} aria-label={c ? t(`Colour ${i}`, `রং ${i}`) : t('Colour of the website', 'ওয়েবসাইটের রং')} className={`size-7 rounded-full ring-offset-1 ${d.color === c ? 'ring-2 ring-blue' : 'ring-1 ring-black/10'}`} style={{ background: c || 'var(--ocean)' }} onClick={() => edit({ color: c })} />)}</div>}</Field>
+      <div className="flex flex-col gap-4">
+        <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Design', 'ডিজাইন')}</p>
+        <Field label={t('Colour', 'রং')}>{() => <div className="flex flex-wrap gap-2">{COLOURS.map((c, i) => <button key={c} type="button" aria-pressed={d.color === c} aria-label={c ? t(`Colour ${i}`, `রং ${i}`) : t('Colour of the website', 'ওয়েবসাইটের রং')} className={`size-8 rounded-full ring-offset-1 ${d.color === c ? 'ring-2 ring-blue' : 'ring-1 ring-black/10'}`} style={{ background: c || 'var(--ocean)' }} onClick={() => edit({ color: c })} />)}</div>}</Field>
         <BiField label={t('Heading', 'শিরোনাম')} value={d.title} placeholder={t('Your details', 'আপনার তথ্য')} onChange={title => edit({ title })} />
         <BiField label={t('Text above fields', 'ফিল্ডের ওপরের লেখা')} lines={2} value={d.intro} onChange={intro => edit({ intro })} />
         <BiField label={t('Button text', 'বোতামের লেখা')} value={d.button} placeholder={t('Register', 'নিবন্ধন করুন')} onChange={button => edit({ button })} />
       </div>
 
       {/* After sending */}
-      <div className="flex flex-col gap-3 border-t border-line pt-3">
-        <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('After sending', 'পাঠানোর পর')}</p>
+      <div className="flex flex-col gap-4 border-t border-line pt-4">
+        <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('After sending', 'পাঠানোর পর')}</p>
         <BiField label={t('Success message', 'সফল বার্তা')} value={d.thanks} placeholder={t('Thank you. Your registration has been received.', 'ধন্যবাদ। আপনার নিবন্ধন গৃহীত হয়েছে।')} onChange={thanks => edit({ thanks })} />
         <BiField label={t('More text', 'আরো লেখা')} lines={2} value={d.after} onChange={after => edit({ after })} />
       </div>
 
       {/* Rules */}
-      <div className="flex flex-col gap-3 border-t border-line pt-3">
-        <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-soft">{t('Rules', 'নিয়ম')}</p>
+      <div className="flex flex-col gap-4 border-t border-line pt-4">
+        <p className="text-[0.78rem] font-bold uppercase tracking-widest text-soft">{t('Rules', 'নিয়ম')}</p>
         <TextField label={t('Last day to register', 'নিবন্ধনের শেষ দিন')} type="date" min={today()} value={d.until} onChange={until => edit({ until })} hint={t('Empty: until the day of the event.', 'ফাঁকা রাখলে: অনুষ্ঠানের দিন পর্যন্ত।')} />
         <TextField label={t('Most registrations', 'সর্বোচ্চ নিবন্ধন')} inputMode="numeric" value={d.most ? String(d.most) : ''} placeholder={t('No limit', 'সীমা নেই')} onChange={x => edit({ most: Math.min(5000, Number(toLatinDigits(x).replace(/\D/g, '')) || 0) })} hint={t('The form closes by itself when it is reached.', 'সংখ্যা পূর্ণ হলে ফর্ম নিজে থেকে বন্ধ হয়।')} />
         <Tick label={t('I check each registration first', 'প্রতিটি নিবন্ধন আগে আমি দেখব')} hint={t('New people come as "Not participating".', 'নতুন নাম "অংশ নিচ্ছেন না" হিসেবে আসবে।')} checked={d.check} onChange={check => edit({ check })} />
